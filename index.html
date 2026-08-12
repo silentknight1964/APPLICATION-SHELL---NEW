@@ -1,0 +1,2822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LangApps Shell - Offline App Manager</title>
+  <script>
+    // Apply saved appearance immediately to prevent flash
+    (function(){
+      if(localStorage.getItem('langapps-dark')==='true') document.documentElement.classList.add('dark');
+      var themes={emerald:['#10b981','#14b8a6','#06b6d4'],ocean:['#3b82f6','#6366f1','#8b5cf6'],sunset:['#f59e0b','#f97316','#ef4444'],rose:['#ec4899','#f43f5e','#e11d48'],lavender:['#8b5cf6','#a855f7','#d946ef'],slate:['#64748b','#475569','#94a3b8']};
+      var t=localStorage.getItem('langapps-theme');
+      if(t&&themes[t]){document.documentElement.style.setProperty('--emerald',themes[t][0]);document.documentElement.style.setProperty('--teal',themes[t][1]);document.documentElement.style.setProperty('--cyan',themes[t][2]);}
+    })();
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #ffffff; --fg: #171717; --muted: #737373; --accent: #f5f5f5;
+      --border: #e5e5e5; --card: #ffffff; --primary: #171717; --primary-fg: #ffffff;
+      --danger: #ef4444; --amber: #f59e0b; --success: #22c55e;
+      --emerald: #10b981; --teal: #14b8a6; --violet: #8b5cf6; --cyan: #06b6d4;
+      --pink: #ec4899; --blue: #3b82f6;
+    }
+    .dark {
+      --bg: #0a0a0a; --fg: #fafafa; --muted: #a3a3a3; --accent: #171717;
+      --border: #262626; --card: #0a0a0a; --primary: #fafafa; --primary-fg: #171717;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; }
+
+    /* Animations */
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+    .animate-fade { animation: fadeIn 0.3s ease-out; }
+    .animate-slide { animation: slideIn 0.3s ease-out; }
+    .animate-scale { animation: scaleIn 0.2s ease-out; }
+    .animate-pulse { animation: pulse 2s infinite; }
+    .animate-spin { animation: spin 1s linear infinite; }
+
+    /* Layout */
+    .app-container { display: flex; min-h-screen: 100vh; }
+    .sidebar { width: 260px; background: linear-gradient(180deg, var(--card) 0%, color-mix(in srgb, var(--card) 90%, var(--emerald)) 50%, color-mix(in srgb, var(--card) 92%, var(--teal)) 100%); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; transition: width 0.3s ease; }
+    .sidebar.collapsed { width: 64px; }
+    .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, var(--emerald), var(--teal), var(--cyan)); display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 24px rgba(6, 182, 212, 0.15); }
+    .logo-text { font-weight: 700; font-size: 16px; background: linear-gradient(135deg, var(--emerald), var(--cyan)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .logo-version { font-size: 10px; color: var(--muted); margin-top: -2px; }
+    
+    .sidebar-search { padding: 12px; }
+    .search-input { width: 100%; padding: 10px 12px 10px 36px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; background: var(--bg); transition: all 0.2s; }
+    .search-input:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12), 0 2px 8px rgba(16, 185, 129, 0.08); }
+    .search-wrapper { position: relative; }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); }
+    
+    .sidebar-nav { padding: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; position: relative; overflow: hidden; }
+    .nav-item:hover { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 95%, var(--emerald))); }
+    .nav-item.active { background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.08)); border: 1px solid rgba(16, 185, 129, 0.25); color: var(--emerald); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08); }
+    .nav-item.active::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 24px; background: linear-gradient(180deg, var(--emerald), var(--cyan)); border-radius: 0 4px 4px 0; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+    .nav-icon { width: 20px; height: 20px; flex-shrink: 0; }
+    
+    .sidebar-section { padding: 8px; border-top: 1px solid var(--border); }
+    .section-title { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; padding: 12px 14px 8px; }
+    .category-item { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+    .category-item:hover { background: var(--accent); transform: translateX(2px); }
+    .category-item.active { background: var(--accent); }
+    .category-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
+    .category-count { margin-left: auto; font-size: 11px; background: var(--border); padding: 2px 8px; border-radius: 10px; color: var(--muted); }
+    
+    .sidebar-footer { margin-top: auto; padding: 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(180deg, transparent, rgba(16, 185, 129, 0.03)); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); animation: pulse 2s infinite; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+    
+    .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(160deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 96%, var(--emerald)) 50%, color-mix(in srgb, var(--bg) 97%, var(--violet)) 100%); }
+    
+    /* View switching */
+    .view { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+    .view.active { display: flex; animation: fadeIn 0.3s ease-out; }
+    
+    /* Header */
+    .header { padding: 24px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg, var(--card) 0%, color-mix(in srgb, var(--accent) 92%, var(--emerald)) 60%, color-mix(in srgb, var(--accent) 94%, var(--cyan)) 100%); }
+    .header-top { display: flex; justify-content: space-between; align-items: center; }
+    .header-title { font-size: 28px; font-weight: 800; background: linear-gradient(135deg, var(--fg) 0%, color-mix(in srgb, var(--fg) 70%, var(--emerald)) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .header-subtitle { font-size: 14px; color: var(--muted); margin-top: 4px; }
+    .header-actions { display: flex; gap: 10px; }
+    
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn-primary { background: linear-gradient(135deg, var(--emerald), var(--teal), var(--cyan)); color: white; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); }
+    .btn-primary:hover { box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--fg); }
+    .btn-outline:hover { background: var(--accent); border-color: rgba(16, 185, 129, 0.3); }
+    .btn-ghost { background: transparent; color: var(--fg); }
+    .btn-ghost:hover { background: var(--accent); }
+    .btn-danger { background: linear-gradient(135deg, var(--danger), #dc2626); color: white; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25); }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .btn-icon { padding: 8px; }
+    
+    /* Content area */
+    .content { flex: 1; padding: 24px; overflow-y: auto; }
+    
+    /* Stats */
+    .stats-section { margin-bottom: 24px; }
+    .stats-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    .stats-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .stat-btn { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--card) 94%, var(--emerald))); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; cursor: pointer; transition: all 0.2s; }
+    .stat-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); }
+    
+    /* App cards */
+    .apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+    .app-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; cursor: pointer; transition: all 0.3s; position: relative; animation: scaleIn 0.3s ease-out; }
+    .app-card:hover { transform: translateY(-5px); box-shadow: 0 14px 28px rgba(16, 185, 129, 0.1), 0 6px 12px rgba(0,0,0,0.06); border-color: rgba(16, 185, 129, 0.3); }
+    .app-icon-wrapper { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .app-icon { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+    .app-menu-btn { opacity: 0; padding: 6px; background: transparent; border: none; cursor: pointer; border-radius: 6px; transition: all 0.2s; }
+    .app-card:hover .app-menu-btn { opacity: 1; }
+    .app-menu-btn:hover { background: var(--accent); }
+    .app-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-desc { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+    .app-category { font-size: 11px; padding: 4px 10px; border-radius: 6px; }
+    .app-favorite { color: var(--amber); }
+    .app-card.dragging { opacity: 0.4; transform: scale(0.95); }
+    .app-card.drag-over { border-color: var(--emerald); box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25), 0 8px 20px rgba(16, 185, 129, 0.12); transform: translateY(-2px); }
+    
+    /* File preview */
+    .file-preview-body { flex: 1; overflow-y: auto; padding: 0; max-height: 60vh; }
+    .file-preview-content { margin: 0; padding: 20px 24px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', monospace; background: var(--bg); color: var(--fg); border: none; }
+    .file-preview-body::-webkit-scrollbar { width: 6px; }
+    .file-preview-body::-webkit-scrollbar-track { background: transparent; }
+    .file-preview-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .file-preview-body::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+    .json-key { color: var(--blue); }
+    .json-string { color: var(--emerald); }
+    .json-number { color: var(--amber); }
+    .json-bool { color: var(--violet); }
+    .json-null { color: var(--muted); font-style: italic; }
+    .json-bracket { color: var(--muted); }
+    .file-preview-lines { counter-reset: line; }
+    .file-preview-lines .line { display: block; }
+    .file-preview-lines .line::before { counter-increment: line; content: counter(line); display: inline-block; width: 36px; margin-right: 16px; text-align: right; color: var(--border); font-size: 11px; user-select: none; }
+    #previewCopyBtn.copied { background: linear-gradient(135deg, var(--success), var(--emerald)); color: white; border-color: transparent; box-shadow: 0 2px 8px rgba(34, 197, 94, 0.3); }
+    
+    /* Empty state */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 32px; text-align: center; }
+    .empty-icon { width: 80px; height: 80px; border-radius: 20px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.1), rgba(139, 92, 246, 0.08)); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.08); }
+    .empty-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    .empty-desc { color: var(--muted); margin-bottom: 20px; }
+    
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 1000; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: var(--card); border-radius: 16px; width: 90%; max-width: 520px; max-height: 90vh; overflow-y: auto; animation: scaleIn 0.2s ease-out; box-shadow: 0 20px 60px rgba(0,0,0,0.15), 0 0 40px rgba(16, 185, 129, 0.06); }
+    .modal-wide { max-width: 700px; }
+    .modal-header { padding: 20px 24px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--card) 96%, var(--emerald))); }
+    .modal-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+    .modal-desc { font-size: 14px; color: var(--muted); }
+    .modal-body { padding: 24px; }
+    .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+    
+    /* Form */
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+    .form-input { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none; background: var(--bg); transition: all 0.2s; }
+    .form-input:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1), 0 2px 8px rgba(16, 185, 129, 0.06); }
+    .form-textarea { min-height: 100px; resize: vertical; font-family: inherit; }
+    .form-select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px; }
+    
+    /* File upload */
+    .file-upload { border: 2px dashed var(--border); border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.2s; }
+    .file-upload:hover { background: linear-gradient(135deg, rgba(16, 185, 129, 0.04), rgba(6, 182, 212, 0.04)); border-color: var(--emerald); }
+    #iconToggleBtn:hover { border-color: var(--emerald); background: var(--accent); }
+    #iconPicker::-webkit-scrollbar { width: 6px; }
+    #iconPicker::-webkit-scrollbar-track { background: transparent; }
+    #iconPicker::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    #iconPicker::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+    .file-upload-icon { width: 40px; height: 40px; margin: 0 auto 12px; color: var(--muted); }
+    .file-upload-text { font-size: 14px; color: var(--muted); }
+    .file-upload-text strong { color: var(--fg); }
+    
+    /* Dropdown */
+    .dropdown-menu { position: fixed; background: var(--card); border: 1px solid var(--border); border-radius: 12px; min-width: 160px; box-shadow: 0 12px 32px rgba(0,0,0,0.18), 0 0 16px rgba(16, 185, 129, 0.05); display: none; z-index: 100; }
+    .dropdown-menu.active { display: block; animation: scaleIn 0.15s ease-out; }
+    .dropdown-item { display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 14px; cursor: pointer; transition: background 0.15s; }
+    .dropdown-item:hover { background: var(--accent); }
+    .dropdown-item.danger { color: var(--danger); }
+    
+    /* Runner view */
+    .runner-view { display: none; flex-direction: column; height: 100vh; transition: all 0.2s; }
+    .runner-view.active { display: flex; }
+    .runner-view.fullscreen { position: fixed; inset: 0; z-index: 900; background: var(--bg); }
+    .runner-view.fullscreen .runner-toolbar { position: absolute; top: 0; left: 0; right: 0; z-index: 910; opacity: 0; transform: translateY(-100%); transition: all 0.25s ease; background: linear-gradient(90deg, var(--card), color-mix(in srgb, var(--card) 94%, var(--emerald))); box-shadow: 0 2px 12px rgba(0,0,0,0.15); }
+    .runner-view.fullscreen .runner-toolbar:hover, .runner-view.fullscreen .runner-toolbar.peek { opacity: 1; transform: translateY(0); }
+    .runner-view.fullscreen .runner-frame { position: absolute; inset: 0; }
+    .fullscreen-trigger { display: none; position: absolute; top: 0; left: 0; right: 0; height: 12px; z-index: 905; }
+    .runner-view.fullscreen .fullscreen-trigger { display: block; }
+    .runner-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: linear-gradient(90deg, var(--card), color-mix(in srgb, var(--card) 96%, var(--emerald))); border-bottom: 1px solid var(--border); }
+    .runner-left { display: flex; align-items: center; gap: 12px; }
+    .runner-divider { width: 1px; height: 24px; background: var(--border); }
+    .runner-title { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .runner-right { display: flex; align-items: center; gap: 4px; }
+    .runner-frame { flex: 1; border: none; width: 100%; height: 100%; }
+    
+    /* Content view */
+    .content-view { display: none; }
+    .content-view.active { display: flex; min-height: 100vh; }
+    .content-sidebar { width: 220px; background: linear-gradient(180deg, var(--card) 0%, color-mix(in srgb, var(--card) 94%, var(--blue)) 100%); border-right: 1px solid var(--border); padding: 20px; }
+    .content-main { flex: 1; padding: 24px; }
+    .files-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+    .file-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; transition: all 0.2s; animation: scaleIn 0.2s ease-out; }
+    .file-card:hover { box-shadow: 0 8px 20px rgba(59, 130, 246, 0.1), 0 4px 8px rgba(0,0,0,0.06); transform: translateY(-3px); border-color: rgba(59, 130, 246, 0.25); }
+    .file-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; font-size: 22px; }
+    .file-name { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    
+    /* Settings view */
+    .settings-view { display: none; padding: 24px; max-width: 900px; margin: 0 auto; }
+    .settings-view.active { display: block; animation: fadeIn 0.3s ease-out; }
+    .settings-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 20px; overflow: hidden; transition: all 0.2s; }
+    .settings-header { padding: 20px 24px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(6, 182, 212, 0.04)); }
+    .settings-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    .settings-desc { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .settings-body { padding: 24px; }
+    .stats-grid-box { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .stat-box { text-align: center; padding: 20px; border-radius: 12px; transition: all 0.2s; }
+    .stat-box:hover { transform: scale(1.03); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .stat-value { font-size: 28px; font-weight: 800; }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .category-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .category-row { display: flex; align-items: center; justify-content: space-between; padding: 14px; border: 1px solid var(--border); border-radius: 12px; transition: all 0.2s; }
+    .category-row:hover { border-color: rgba(16, 185, 129, 0.3); transform: translateX(2px); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.06); }
+    .category-info { display: flex; align-items: center; gap: 12px; }
+    .category-icon-box { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .category-name { font-weight: 500; }
+    .category-count-text { font-size: 12px; color: var(--muted); }
+    .color-picker { display: flex; gap: 10px; flex-wrap: wrap; }
+    .color-option { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; transition: all 0.2s; }
+    .color-option:hover { transform: scale(1.15); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .color-option.selected { border-color: var(--fg); transform: scale(1.15); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    
+    /* Prompt & Link Cards */
+    .prompt-card, .link-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 14px; transition: all 0.2s; animation: scaleIn 0.2s ease-out; }
+    .prompt-card:hover { box-shadow: 0 8px 24px rgba(139, 92, 246, 0.1), 0 4px 8px rgba(0,0,0,0.05); border-color: rgba(139, 92, 246, 0.25); }
+    .link-card:hover { box-shadow: 0 8px 24px rgba(6, 182, 212, 0.1), 0 4px 8px rgba(0,0,0,0.05); border-color: rgba(6, 182, 212, 0.25); }
+    .prompt-card-header, .link-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .prompt-card-title, .link-card-title { font-weight: 600; font-size: 16px; }
+    .prompt-card-actions, .link-card-actions { display: flex; gap: 4px; }
+    .prompt-card-text { font-size: 13px; color: var(--muted); white-space: pre-wrap; word-break: break-word; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 94%, var(--violet))); padding: 14px; border-radius: 10px; margin-bottom: 14px; max-height: 140px; overflow-y: auto; font-family: 'Monaco', 'Menlo', monospace; border-left: 3px solid rgba(139, 92, 246, 0.3); }
+    .prompt-card-footer, .link-card-footer { display: flex; justify-content: space-between; align-items: center; }
+    .prompt-tags, .link-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .prompt-tag { font-size: 11px; padding: 4px 10px; border-radius: 12px; background: rgba(139, 92, 246, 0.1); color: var(--violet); }
+    .link-tag { font-size: 11px; padding: 4px 10px; border-radius: 12px; background: rgba(6, 182, 212, 0.1); color: var(--cyan); }
+    .prompt-copy-btn { display: flex; align-items: center; gap: 6px; }
+    .prompt-copy-btn.copied { background: linear-gradient(135deg, var(--success), var(--emerald)); color: white; box-shadow: 0 2px 8px rgba(34, 197, 94, 0.3); }
+    
+    .link-card-url { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 12px; }
+    
+    /* View headers with gradient */
+    .view-header { padding: 24px; border-bottom: 1px solid var(--border); }
+    .view-header.prompts { background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(236, 72, 153, 0.04), rgba(139, 92, 246, 0.02)); }
+    .view-header.links { background: linear-gradient(135deg, rgba(6, 182, 212, 0.1), rgba(59, 130, 246, 0.04), rgba(6, 182, 212, 0.02)); }
+    .view-header.settings { background: linear-gradient(135deg, rgba(239, 68, 68, 0.05), transparent); }
+    
+    /* Loading screen */
+    .loading-screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(160deg, var(--bg), color-mix(in srgb, var(--bg) 92%, var(--emerald)), color-mix(in srgb, var(--bg) 95%, var(--cyan))); z-index: 9999; }
+    .loading-screen.hidden { display: none; }
+    .spinner { width: 56px; height: 56px; border: 4px solid var(--border); border-top-color: var(--emerald); border-right-color: var(--teal); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .loading-text { margin-top: 20px; color: var(--muted); font-size: 14px; }
+    .loading-logo { width: 72px; height: 72px; border-radius: 18px; background: linear-gradient(135deg, var(--emerald), var(--teal), var(--cyan)); display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow: 0 8px 32px rgba(16, 185, 129, 0.4), 0 0 48px rgba(6, 182, 212, 0.15); margin-bottom: 16px; animation: pulse 2s infinite; }
+    
+    /* File Picker */
+    .picker-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 2000; backdrop-filter: blur(6px); }
+    .picker-overlay.active { display: flex; }
+    .picker-modal { background: var(--card); border-radius: 20px; width: 90%; max-width: 620px; max-height: 85vh; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,0.25), 0 0 40px rgba(16, 185, 129, 0.06); animation: scaleIn 0.2s ease-out; }
+    .picker-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .picker-title { font-size: 20px; font-weight: 700; }
+    .picker-search { padding: 14px 24px; border-bottom: 1px solid var(--border); }
+    .picker-search-input { width: 100%; padding: 12px 14px 12px 42px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none; background: var(--bg); }
+    .picker-search-input:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1); }
+    .picker-list { max-height: 380px; overflow-y: auto; padding: 10px; }
+    .picker-item { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 12px; cursor: pointer; transition: all 0.15s; border: 2px solid transparent; }
+    .picker-item:hover { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 94%, var(--emerald))); }
+    .picker-item.selected { background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(6, 182, 212, 0.06)); border-color: var(--emerald); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.1); }
+    .picker-item-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+    .picker-item-info { flex: 1; min-width: 0; }
+    .picker-item-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .picker-item-meta { font-size: 12px; color: var(--muted); }
+    .picker-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .picker-empty { padding: 48px 24px; text-align: center; color: var(--muted); }
+    .picker-type-filter { display: flex; gap: 8px; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+    .picker-type-btn { padding: 8px 14px; border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: transparent; transition: all 0.15s; }
+    .picker-type-btn:hover { background: var(--accent); border-color: var(--muted); }
+    .picker-type-btn.active { background: linear-gradient(135deg, var(--emerald), var(--teal)); color: white; border-color: transparent; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25); }
+    
+    /* Badge */
+    .badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: var(--accent); color: var(--muted); }
+    .badge-outline { background: transparent; border: 1px solid var(--border); }
+    
+    /* API section */
+    .api-section { background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(20, 184, 166, 0.05)); border: 1px solid rgba(16, 185, 129, 0.2); }
+    .api-code { background: #1e1e1e; color: #d4d4d4; padding: 18px; border-radius: 10px; font-family: 'Monaco', 'Menlo', monospace; font-size: 12px; overflow-x: auto; white-space: pre; line-height: 1.6; }
+    .api-code .keyword { color: #569cd6; }
+    .api-code .string { color: #ce9178; }
+    .api-code .comment { color: #6a9955; }
+    .api-code .function { color: #dcdcaa; }
+    
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+    
+    /* Responsive */
+    @media (max-width: 768px) {
+      .sidebar { width: 60px; }
+      .sidebar-header span, .sidebar-search, .section-title, .category-item span, .sidebar-footer span, .nav-item span { display: none; }
+      .apps-grid { grid-template-columns: repeat(2, 1fr); }
+      .stats-grid-box { grid-template-columns: repeat(2, 1fr); }
+      .category-list { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="loading-screen" id="loadingScreen">
+    <div class="loading-logo">📚</div>
+    <div class="spinner"></div>
+    <p class="loading-text">Loading your apps...</p>
+  </div>
+
+  <!-- File Picker Overlay -->
+  <div class="picker-overlay" id="pickerOverlay">
+    <div class="picker-modal">
+      <div class="picker-header">
+        <div class="picker-title">📂 Choose a File</div>
+        <button class="btn btn-ghost btn-icon" onclick="closePicker(false)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="picker-search">
+        <div class="search-wrapper">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" class="picker-search-input" placeholder="Search files..." id="pickerSearchInput" oninput="filterPickerFiles()">
+        </div>
+      </div>
+      <div class="picker-type-filter" id="pickerTypeFilter">
+        <button class="picker-type-btn active" data-type="all" onclick="setPickerType('all')">All</button>
+        <button class="picker-type-btn" data-type="txt" onclick="setPickerType('txt')">TXT</button>
+        <button class="picker-type-btn" data-type="json" onclick="setPickerType('json')">JSON</button>
+        <button class="picker-type-btn" data-type="docx" onclick="setPickerType('docx')">DOCX</button>
+      </div>
+      <div id="pickerFolderFilter" style="padding: 8px 24px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; flex-wrap: wrap;"></div>
+      <div class="picker-list" id="pickerList"></div>
+      <div class="picker-footer">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <label class="btn btn-outline btn-sm" style="cursor: pointer;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            Upload from Disk
+            <input type="file" id="pickerFileInput" hidden accept=".txt,.json,.docx" onchange="pickerUploadFile(this)">
+          </label>
+          <span style="font-size: 13px; color: var(--muted);" id="pickerCount">0 files</span>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn btn-outline" onclick="closePicker(false)">Cancel</button>
+          <button class="btn btn-primary" id="pickerSelectBtn" onclick="confirmPickerSelection()" disabled>Select</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">📚</div>
+        <div>
+          <span class="logo-text">LangApps</span>
+          <div class="logo-version">Shell v2.1.0</div>
+        </div>
+      </div>
+      <div class="sidebar-search">
+        <div class="search-wrapper">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" class="search-input" placeholder="Search everything..." id="searchInput">
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          <span>Apps</span>
+        </div>
+        <div class="nav-item" data-view="prompts" onclick="switchView('prompts')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/></svg>
+          <span>Prompts</span>
+        </div>
+        <div class="nav-item" data-view="content" onclick="switchView('content')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+          <span>Content Files</span>
+        </div>
+        <div class="nav-item" data-view="links" onclick="switchView('links')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Links</span>
+        </div>
+        <div class="nav-item" data-view="settings" onclick="switchView('settings')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Settings</span>
+        </div>
+      </nav>
+      <div class="sidebar-section">
+        <div class="section-title">Categories</div>
+        <div id="categoriesList"></div>
+      </div>
+      <div class="sidebar-footer">
+        <div class="status-dot"></div>
+        <span id="appsCount">0</span> apps • Offline Ready
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Dashboard View -->
+      <div class="view active" id="dashboardView">
+        <header class="header">
+          <div class="header-top">
+            <div>
+              <h1 class="header-title">My Apps</h1>
+              <p class="header-subtitle" id="appsSubtitle">0 apps • Click to launch</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary" onclick="openAddModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14"/></svg>
+                Add App
+              </button>
+            </div>
+          </div>
+        </header>
+        <div class="content">
+          <div class="stats-section" id="favoritesSection" style="display:none;">
+            <h2 class="stats-title">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="color: var(--amber);"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              Favorites
+            </h2>
+            <div class="stats-grid" id="favoritesGrid"></div>
+          </div>
+          <div class="stats-section" id="recentSection" style="display:none;">
+            <h2 class="stats-title">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              Recent
+            </h2>
+            <div class="stats-grid" id="recentGrid"></div>
+          </div>
+          <section>
+            <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px;" id="allAppsTitle">All Apps</h2>
+            <div id="appsContainer"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- App Runner View -->
+      <div class="runner-view" id="runnerView">
+        <div class="runner-toolbar" onmouseleave="this.classList.remove('peek')">
+          <div class="runner-left">
+            <button class="btn btn-ghost" onclick="switchView('dashboard')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+              Back
+            </button>
+            <div class="runner-divider"></div>
+            <div class="runner-title">
+              <span id="runnerIcon">📱</span>
+              <span id="runnerName">App Name</span>
+            </div>
+          </div>
+          <div class="runner-right">
+            <button class="btn btn-ghost btn-icon" id="runnerFullscreenBtn" onclick="toggleRunnerFullscreen()" title="Toggle fullscreen">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+            </button>
+          </div>
+        </div>
+        <iframe id="runnerFrame" class="runner-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"></iframe>
+        <div class="fullscreen-trigger" onmouseenter="document.querySelector('.runner-toolbar').classList.add('peek')" onmouseleave="if(!document.querySelector('.runner-toolbar:hover'))document.querySelector('.runner-toolbar').classList.remove('peek')"></div>
+      </div>
+
+      <!-- Content Manager View -->
+      <div class="content-view" id="contentView">
+        <aside class="content-sidebar">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 6px;">Content Files</h3>
+          <p style="font-size: 12px; color: var(--muted);" id="filesCount">0 files</p>
+          
+          <div style="margin-top: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <p style="font-size: 11px; font-weight: 600; color: var(--muted);">FOLDERS</p>
+              <button class="btn btn-ghost btn-icon" style="padding: 4px;" onclick="openFolderModal()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14"/></svg>
+              </button>
+            </div>
+            <div id="folderList" style="display: flex; flex-direction: column; gap: 4px;"></div>
+          </div>
+          
+          <div style="margin-top: 20px;">
+            <p style="font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 10px;">UPLOAD FILES</p>
+            <label class="btn btn-outline btn-sm" style="width: 100%; justify-content: center; cursor: pointer;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              TXT
+              <input type="file" accept=".txt" multiple hidden onchange="uploadFiles(this, 'txt')">
+            </label>
+            <label class="btn btn-outline btn-sm" style="width: 100%; justify-content: center; cursor: pointer; margin-top: 8px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              JSON
+              <input type="file" accept=".json" multiple hidden onchange="uploadFiles(this, 'json')">
+            </label>
+            <label class="btn btn-outline btn-sm" style="width: 100%; justify-content: center; cursor: pointer; margin-top: 8px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              DOCX
+              <input type="file" accept=".docx" multiple hidden onchange="uploadFiles(this, 'docx')">
+            </label>
+          </div>
+        </aside>
+        <div class="content-main">
+          <h2 style="font-size: 22px; font-weight: 700; margin-bottom: 6px;" id="filesTitle">All Content Files</h2>
+          <p style="font-size: 14px; color: var(--muted); margin-bottom: 24px;" id="filesSubtitle">0 files</p>
+          <div id="filesContainer"></div>
+        </div>
+      </div>
+
+      <!-- Prompts View -->
+      <div class="view" id="promptsView">
+        <div class="view-header prompts">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 14px;">
+              <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--violet), #a855f7); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/></svg>
+              </div>
+              <div>
+                <h1 style="font-size: 26px; font-weight: 800; background: linear-gradient(135deg, var(--violet), #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Prompts</h1>
+                <p style="font-size: 14px; color: var(--muted);"><span id="promptsCount">0</span> prompts saved</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--violet), #a855f7);" onclick="openPromptModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14"/></svg>
+              Add Prompt
+            </button>
+          </div>
+          <div style="margin-top: 20px;">
+            <div class="search-wrapper" style="position: relative;">
+              <svg class="search-icon" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" class="form-input" placeholder="Search prompts..." id="promptSearchInput" style="padding-left: 42px;" oninput="renderPrompts()">
+            </div>
+          </div>
+        </div>
+        <div class="content" id="promptsContainer"></div>
+      </div>
+
+      <!-- Links View -->
+      <div class="view" id="linksView">
+        <div class="view-header links">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 14px;">
+              <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--cyan), var(--blue)); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.3);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              </div>
+              <div>
+                <h1 style="font-size: 26px; font-weight: 800; background: linear-gradient(135deg, var(--cyan), var(--blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Links</h1>
+                <p style="font-size: 14px; color: var(--muted);"><span id="linksCount">0</span> links saved</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--cyan), var(--blue));" onclick="openLinkModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14"/></svg>
+              Add Link
+            </button>
+          </div>
+          <div style="margin-top: 20px;">
+            <div class="search-wrapper" style="position: relative;">
+              <svg class="search-icon" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" class="form-input" placeholder="Search links..." id="linkSearchInput" style="padding-left: 42px;" oninput="renderLinks()">
+            </div>
+          </div>
+        </div>
+        <div class="content" id="linksContainer"></div>
+      </div>
+
+      <!-- Settings View -->
+      <div class="settings-view" id="settingsView">
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 24px;">
+          <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #6b7280, #9ca3af); display: flex; align-items: center; justify-content: center;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+          <div>
+            <h1 style="font-size: 26px; font-weight: 800;">Settings</h1>
+            <p style="font-size: 14px; color: var(--muted);">Manage your preferences and data</p>
+          </div>
+        </div>
+
+        <!-- Storage Stats -->
+        <div class="settings-card">
+          <div class="settings-header">
+            <h3 class="settings-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--emerald);"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+              Storage Overview
+            </h3>
+          </div>
+          <div class="settings-body">
+            <div class="stats-grid-box" id="storageStats">
+              <div class="stat-box" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.05));"><div class="stat-value" id="statApps" style="color: var(--emerald);">0</div><div class="stat-label">Apps</div></div>
+              <div class="stat-box" style="background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.05));"><div class="stat-value" id="statFiles" style="color: var(--blue);">0</div><div class="stat-label">Files</div></div>
+              <div class="stat-box" style="background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(139, 92, 246, 0.05));"><div class="stat-value" id="statPrompts" style="color: var(--violet);">0</div><div class="stat-label">Prompts</div></div>
+              <div class="stat-box" style="background: linear-gradient(135deg, rgba(6, 182, 212, 0.1), rgba(6, 182, 212, 0.05));"><div class="stat-value" id="statLinks" style="color: var(--cyan);">0</div><div class="stat-label">Links</div></div>
+              <div class="stat-box" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));"><div class="stat-value" id="statSize" style="color: var(--amber);">0 B</div><div class="stat-label">Storage</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Appearance -->
+        <div class="settings-card">
+          <div class="settings-header" style="background: linear-gradient(135deg, rgba(236, 72, 153, 0.06), rgba(139, 92, 246, 0.04));">
+            <h3 class="settings-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--pink);"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              Appearance
+            </h3>
+            <p class="settings-desc">Customize colors, font, and dark mode</p>
+          </div>
+          <div class="settings-body">
+            <div style="margin-bottom: 20px;">
+              <label class="form-label" style="margin-bottom: 10px;">Color Theme</label>
+              <div id="themeSwatches" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
+            </div>
+            <div style="margin-bottom: 20px;">
+              <label class="form-label" style="margin-bottom: 10px;">Font</label>
+              <div id="fontOptions" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <div>
+                <label class="form-label" style="margin-bottom: 2px;">Dark Mode</label>
+                <p style="font-size: 12px; color: var(--muted);">Switch between light and dark</p>
+              </div>
+              <button class="btn btn-outline btn-sm" id="darkModeBtn" onclick="toggleDarkMode()" style="min-width: 70px;"></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Categories -->
+        <div class="settings-card">
+          <div class="settings-header">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <h3 class="settings-title">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--pink);"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.555C21.965 6.012 17.461 2 12 2z"/></svg>
+                  Categories
+                </h3>
+                <p class="settings-desc">Organize your apps with custom categories</p>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="openCategoryModal()">+ Add</button>
+            </div>
+          </div>
+          <div class="settings-body">
+            <div class="category-list" id="settingsCategories"></div>
+          </div>
+        </div>
+
+        <!-- Backup & Transfer -->
+        <div class="settings-card">
+          <div class="settings-header" style="background: linear-gradient(135deg, rgba(59, 130, 246, 0.08), rgba(6, 182, 212, 0.05));">
+            <h3 class="settings-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--blue);"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+              Backup & Transfer
+            </h3>
+            <p class="settings-desc">Export to transfer to another computer, or import from backup</p>
+          </div>
+          <div class="settings-body">
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+              <button class="btn btn-outline" onclick="exportAllData()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                Export All Data
+              </button>
+              <label class="btn btn-primary" style="cursor: pointer; background: linear-gradient(135deg, var(--blue), var(--cyan));">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                Import Data
+                <input type="file" accept=".json" hidden onchange="importAllData(this)">
+              </label>
+            </div>
+            <p style="font-size: 13px; color: var(--muted); margin-top: 16px;">💡 Export on one computer, transfer the JSON file, then import on another to transfer all your data.</p>
+          </div>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="settings-card" style="border-color: rgba(239, 68, 68, 0.4); background: linear-gradient(135deg, rgba(239, 68, 68, 0.05), transparent);">
+          <div class="settings-header">
+            <h3 class="settings-title" style="color: var(--danger);">⚠️ Danger Zone</h3>
+            <p class="settings-desc">Irreversible actions</p>
+          </div>
+          <div class="settings-body">
+            <button class="btn btn-danger" onclick="clearAllData()">Clear All Data</button>
+          </div>
+        </div>
+
+        <!-- About -->
+        <div class="settings-card">
+          <div class="settings-header">
+            <h3 class="settings-title">ℹ️ About</h3>
+          </div>
+          <div class="settings-body">
+            <p style="font-size: 14px; font-weight: 600;">LangApps Shell - Offline HTML App Manager</p>
+            <p style="font-size: 13px; color: var(--muted); margin-top: 6px;">Version 1.8.0 (App Prompts)</p>
+            <p style="font-size: 13px; color: var(--muted); margin-top: 10px;">All data is stored locally in your browser using IndexedDB.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add App Modal -->
+  <div class="modal-overlay" id="addModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Add New App</h2>
+        <p class="modal-desc">Upload an HTML file to add it to your collection</p>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">HTML File</label>
+          <label class="file-upload">
+            <svg class="file-upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            <div class="file-upload-text"><strong>Click to upload</strong> or drag and drop</div>
+            <div id="uploadFileName" style="font-size: 13px; margin-top: 8px; color: var(--emerald); display: none;"></div>
+            <input type="file" accept=".html,.htm" id="appFileInput" hidden>
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="form-label">App Name</label>
+          <input type="text" class="form-input" id="appName" placeholder="My App">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description</label>
+          <textarea class="form-input form-textarea" id="appDesc" placeholder="Brief description" rows="3"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Icon</label>
+          <input type="hidden" id="appIcon" value="📱">
+          <button type="button" id="iconToggleBtn" onclick="toggleIconPicker()" style="display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: 14px; margin-top: 4px; transition: all 0.2s;">
+            <span id="iconTogglePreview" style="font-size: 24px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(20, 184, 166, 0.1)); border-radius: 8px;">📱</span>
+            <span style="color: var(--muted); font-size: 13px;" id="iconToggleLabel">Choose icon ▾</span>
+          </button>
+          <div id="iconCustomRow" style="display: none; margin-top: 8px; align-items: center; gap: 8px;">
+            <span style="font-size: 12px; color: var(--muted); white-space: nowrap;">Custom:</span>
+            <input type="text" id="customIconInput" class="form-input" placeholder="Paste any emoji..." style="width: 160px; padding: 6px 10px; font-size: 16px; text-align: center;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="useCustomIcon()">Use</button>
+          </div>
+          <div id="iconPicker" style="display: none; flex-wrap: wrap; gap: 4px; margin-top: 8px; max-height: 180px; overflow-y: auto; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--accent); box-shadow: 0 4px 12px rgba(0,0,0,0.06);"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select class="form-input form-select" id="appCategory"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Prompt (optional) <span style="font-weight: 400; color: var(--muted);">- AI prompt for this app</span></label>
+          <textarea class="form-input form-textarea" id="appPrompt" placeholder="Enter the AI prompt for this app..." rows="4" style="font-size: 13px;"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Links</label>
+          <div id="appLinksContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <input type="text" class="form-input" id="newLinkInput" placeholder="https://..." style="flex: 1;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="addAppLink()">+ Add Link</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeAddModal()">Cancel</button>
+        <button class="btn btn-primary" id="saveAppBtn" onclick="saveApp()">Add App</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prompt Modal -->
+  <div class="modal-overlay" id="promptModal">
+    <div class="modal" style="max-width: 600px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="promptModalTitle">Add Prompt</h2>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Title</label>
+          <input type="text" class="form-input" id="promptTitle" placeholder="Prompt title...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Prompt Text</label>
+          <textarea class="form-input form-textarea" id="promptText" placeholder="Enter your prompt..." rows="8"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tags (comma separated)</label>
+          <input type="text" class="form-input" id="promptTags" placeholder="AI, coding, writing">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closePromptModal()">Cancel</button>
+        <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--violet), #a855f7);" onclick="savePrompt()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Link Modal -->
+  <div class="modal-overlay" id="linkModal">
+    <div class="modal" style="max-width: 500px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="linkModalTitle">Add Link</h2>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Title</label>
+          <input type="text" class="form-input" id="linkTitle" placeholder="Link title...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">URL</label>
+          <input type="url" class="form-input" id="linkUrl" placeholder="https://...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description (optional)</label>
+          <textarea class="form-input form-textarea" id="linkDescription" placeholder="Brief description..." rows="2"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tags (comma separated)</label>
+          <input type="text" class="form-input" id="linkTags" placeholder="AI, tools, docs">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeLinkModal()">Cancel</button>
+        <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--cyan), var(--blue));" onclick="saveLink()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Modal -->
+  <div class="modal-overlay" id="categoryModal">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="categoryModalTitle">Add Category</h2>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Name</label>
+          <input type="text" class="form-input" id="categoryName" placeholder="My Category">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Icon (emoji)</label>
+          <input type="text" class="form-input" id="categoryIcon" placeholder="📁" style="width: 80px;">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Color</label>
+          <div class="color-picker" id="colorPicker"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeCategoryModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveCategory()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folder Modal -->
+  <div class="modal-overlay" id="folderModal">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2 class="modal-title">Add Folder</h2>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Folder Name</label>
+          <input type="text" class="form-input" id="folderName" placeholder="e.g., Group A, Topic 1...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeFolderModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveFolder()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- File Preview Modal -->
+  <div class="modal-overlay" id="filePreviewModal">
+    <div class="modal modal-wide" style="max-width: 740px; display: flex; flex-direction: column;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <span id="previewIcon" style="font-size: 22px;">📄</span>
+          <div style="min-width: 0;">
+            <h2 class="modal-title" id="previewTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">File</h2>
+            <p class="modal-desc" id="previewMeta"></p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 6px; flex-shrink: 0;">
+          <button class="btn btn-outline btn-sm" onclick="copyPreviewContent()" id="previewCopyBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            Copy
+          </button>
+          <button class="btn btn-ghost btn-icon" onclick="closeFilePreview()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="previewBody" class="file-preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Dropdown Menu -->
+  <div class="dropdown-menu" id="dropdownMenu"></div>
+
+  <script src="https://unpkg.com/dexie@4.0.4/dist/dexie.min.js"></script>
+  <script>
+    // =============================================
+    // DATABASE
+    // =============================================
+    const db = new Dexie('LangAppsShell');
+    db.version(3).stores({
+      apps: '++id, name, category, favorite, lastOpened, createdAt',
+      contentFiles: '++id, name, type, folder, createdAt',
+      prompts: '++id, title, createdAt, updatedAt',
+      links: '++id, title, createdAt',
+      categories: '++id, name',
+      fileFolders: '++id, name'
+    });
+
+    // Default categories
+    const defaultCategories = [
+      { name: 'Vocabulary', icon: '📚', color: '#10b981' },
+      { name: 'Grammar', icon: '📝', color: '#3b82f6' },
+      { name: 'Reading', icon: '📖', color: '#f59e0b' },
+      { name: 'Listening', icon: '🎧', color: '#ef4444' },
+      { name: 'Writing', icon: '✍️', color: '#8b5cf6' },
+      { name: 'Speaking', icon: '🎤', color: '#ec4899' },
+      { name: 'Games', icon: '🎮', color: '#06b6d4' },
+      { name: 'Mixed language practice', icon: '🌐', color: '#14b8a6' },
+      { name: 'Other', icon: '📁', color: '#6b7280' }
+    ];
+
+    // State
+    let apps = [], contentFiles = [], categories = [], prompts = [], links = [], fileFolders = [];
+    let selectedFolder = null;
+    let currentApp = null;
+    let currentCategory = null;
+    let searchQuery = '';
+    let editingAppId = null;
+    let editingPromptId = null;
+    let editingLinkId = null;
+    let editingCategoryId = null;
+
+    // Color options
+    const colorOptions = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#6b7280'];
+
+    // =============================================
+    // INITIALIZATION
+    // =============================================
+    async function init() {
+      // Initialize default categories
+      const catCount = await db.categories.count();
+      if (catCount === 0) {
+        await db.categories.bulkAdd(defaultCategories);
+      }
+
+      // Load all data
+      [apps, contentFiles, categories, prompts, links, fileFolders] = await Promise.all([
+        db.apps.toArray(),
+        db.contentFiles.toArray(),
+        db.categories.toArray(),
+        db.prompts.toArray(),
+        db.links.toArray(),
+        db.fileFolders.toArray()
+      ]);
+
+      // Load appearance preferences
+      loadAppearance();
+
+      // Hide loading screen
+      document.getElementById('loadingScreen').classList.add('hidden');
+
+      // Render UI
+      renderCategories();
+      renderApps();
+      renderFolders();
+      renderContentFiles();
+      renderPrompts();
+      renderLinks();
+      renderSettingsStats();
+      renderThemeSwatches();
+      renderFontOptions();
+      updateCounts();
+
+      // Setup search
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderApps();
+      });
+
+      // Setup file upload
+      setupFileUpload();
+
+      // Setup file picker for child apps
+      setupFilePicker();
+    }
+
+    function updateCounts() {
+      document.getElementById('appsCount').textContent = apps.length;
+      document.getElementById('appsSubtitle').textContent = `${apps.length} apps • Click to launch`;
+      document.getElementById('filesCount').textContent = `${contentFiles.length} files`;
+      document.getElementById('filesSubtitle').textContent = `${contentFiles.length} files`;
+      document.getElementById('promptsCount').textContent = prompts.length;
+      document.getElementById('linksCount').textContent = links.length;
+    }
+
+    // =============================================
+    // VIEW SWITCHING
+    // =============================================
+    function switchView(view) {
+      // Update nav items
+      document.querySelectorAll('.nav-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.view === view);
+      });
+
+      // Hide all views
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      document.querySelectorAll('.view, .runner-view, .content-view, .settings-view').forEach(v => {
+        v.classList.remove('active');
+        v.classList.remove('fullscreen');
+      });
+
+      // Show selected view
+      const viewMap = {
+        'dashboard': 'dashboardView',
+        'app-runner': 'runnerView',
+        'content': 'contentView',
+        'prompts': 'promptsView',
+        'links': 'linksView',
+        'settings': 'settingsView'
+      };
+
+      const viewEl = document.getElementById(viewMap[view]);
+      if (viewEl) {
+        viewEl.classList.add('active');
+      }
+
+      currentApp = null;
+    }
+
+    // =============================================
+    // CATEGORIES
+    // =============================================
+    function renderCategories() {
+      // Sidebar categories
+      const list = document.getElementById('categoriesList');
+      list.innerHTML = `
+        <div class="category-item ${currentCategory === null ? 'active' : ''}" onclick="selectCategory(null)">
+          <div class="category-dot" style="background: linear-gradient(135deg, #6b7280, #9ca3af);"></div>
+          <span>All Apps</span>
+          <span class="category-count">${apps.length}</span>
+        </div>
+        ${categories.map(cat => {
+          const count = apps.filter(a => a.category === cat.name).length;
+          return `
+            <div class="category-item ${currentCategory === cat.name ? 'active' : ''}" onclick="selectCategory('${cat.name}')">
+              <div class="category-dot" style="background: ${cat.color};"></div>
+              <span>${cat.icon} ${cat.name}</span>
+              ${count > 0 ? `<span class="category-count">${count}</span>` : ''}
+            </div>
+          `;
+        }).join('')}
+      `;
+
+      // Update app form category select
+      const select = document.getElementById('appCategory');
+      if (select) {
+        select.innerHTML = categories.map(cat => 
+          `<option value="${cat.name}">${cat.icon} ${cat.name}</option>`
+        ).join('');
+      }
+
+      // Settings categories
+      renderSettingsCategories();
+    }
+
+    function selectCategory(cat) {
+      currentCategory = cat;
+      renderCategories();
+      renderApps();
+    }
+
+    function renderSettingsCategories() {
+      const list = document.getElementById('settingsCategories');
+      if (!list) return;
+
+      list.innerHTML = categories.map(cat => {
+        const count = apps.filter(a => a.category === cat.name).length;
+        return `
+          <div class="category-row">
+            <div class="category-info">
+              <div class="category-icon-box" style="background: ${cat.color}20;">${cat.icon || '📁'}</div>
+              <div>
+                <div class="category-name">${cat.name}</div>
+                <div class="category-count-text">${count} apps</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 4px;">
+              <button class="btn btn-ghost btn-icon btn-sm" onclick="editCategory(${cat.id})">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+              </button>
+              <button class="btn btn-ghost btn-icon btn-sm" style="color: var(--danger);" onclick="deleteCategory(${cat.id})">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openCategoryModal(id = null) {
+      editingCategoryId = id;
+      const modal = document.getElementById('categoryModal');
+      const title = document.getElementById('categoryModalTitle');
+
+      if (id) {
+        const cat = categories.find(c => c.id === id);
+        document.getElementById('categoryName').value = cat.name;
+        document.getElementById('categoryIcon').value = cat.icon || '📁';
+        title.textContent = 'Edit Category';
+      } else {
+        document.getElementById('categoryName').value = '';
+        document.getElementById('categoryIcon').value = '📁';
+        title.textContent = 'Add Category';
+      }
+
+      // Render color picker
+      document.getElementById('colorPicker').innerHTML = colorOptions.map(color => `
+        <div class="color-option" style="background: ${color};" data-color="${color}" onclick="selectColor('${color}')"></div>
+      `).join('');
+
+      modal.classList.add('active');
+    }
+
+    function selectColor(color) {
+      document.querySelectorAll('.color-option').forEach(el => {
+        el.classList.toggle('selected', el.dataset.color === color);
+      });
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('categoryModal').classList.remove('active');
+      editingCategoryId = null;
+    }
+
+    async function saveCategory() {
+      const name = document.getElementById('categoryName').value.trim();
+      const icon = document.getElementById('categoryIcon').value.trim() || '📁';
+      const colorEl = document.querySelector('.color-option.selected');
+      const color = colorEl ? colorEl.dataset.color : colorOptions[0];
+
+      if (!name) return alert('Please enter a name');
+
+      if (editingCategoryId) {
+        await db.categories.update(editingCategoryId, { name, icon, color });
+      } else {
+        await db.categories.add({ name, icon, color });
+      }
+
+      categories = await db.categories.toArray();
+      renderCategories();
+      closeCategoryModal();
+    }
+
+    async function editCategory(id) {
+      openCategoryModal(id);
+      const cat = categories.find(c => c.id === id);
+      setTimeout(() => selectColor(cat.color), 0);
+    }
+
+    async function deleteCategory(id) {
+      if (!confirm('Delete this category? Apps will be moved to "Other".')) return;
+
+      const cat = categories.find(c => c.id === id);
+      // Move apps to Other
+      for (const app of apps.filter(a => a.category === cat.name)) {
+        await db.apps.update(app.id, { category: 'Other' });
+      }
+      await db.categories.delete(id);
+
+      categories = await db.categories.toArray();
+      apps = await db.apps.toArray();
+      renderCategories();
+      renderApps();
+    }
+
+    // =============================================
+    // FILE FOLDERS
+    // =============================================
+    function openFolderModal() {
+      document.getElementById('folderModal').classList.add('active');
+      document.getElementById('folderName').value = '';
+    }
+
+    function closeFolderModal() {
+      document.getElementById('folderModal').classList.remove('active');
+    }
+
+    async function saveFolder() {
+      const name = document.getElementById('folderName').value.trim();
+      if (!name) return alert('Please enter a folder name');
+      
+      await db.fileFolders.add({ name });
+      fileFolders = await db.fileFolders.toArray();
+      renderFolders();
+      closeFolderModal();
+    }
+
+    async function deleteFolder(id) {
+      if (!confirm('Delete this folder? Files will be moved to "All Files".')) return;
+      
+      // Move files out of this folder
+      for (const file of contentFiles.filter(f => f.folder === id)) {
+        await db.contentFiles.update(file.id, { folder: null });
+      }
+      
+      await db.fileFolders.delete(id);
+      fileFolders = await db.fileFolders.toArray();
+      contentFiles = await db.contentFiles.toArray();
+      
+      if (selectedFolder === id) {
+        selectedFolder = null;
+      }
+      
+      renderFolders();
+      renderContentFiles();
+    }
+
+    // =============================================
+    // APPS
+    // =============================================
+    function renderApps() {
+      const container = document.getElementById('appsContainer');
+
+      let filtered = apps;
+      if (currentCategory) {
+        filtered = filtered.filter(a => a.category === currentCategory);
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        filtered = filtered.filter(a =>
+          a.name.toLowerCase().includes(q) ||
+          a.description.toLowerCase().includes(q)
+        );
+      }
+
+      // Sort by sortOrder
+      filtered = [...filtered].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--muted);"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            </div>
+            <h3 class="empty-title">No apps yet</h3>
+            <p class="empty-desc">Add your first HTML app to get started</p>
+            <button class="btn btn-primary" onclick="openAddModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14"/></svg>
+              Add App
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      const canDrag = !searchQuery && !currentCategory;
+
+      container.innerHTML = `<div class="apps-grid">${filtered.map((app, i) => {
+        const cat = categories.find(c => c.name === app.category) || { icon: '📁', color: '#6b7280' };
+        return `
+          <div class="app-card" style="animation-delay: ${i * 0.03}s;" onclick="openApp(${app.id})" data-app-id="${app.id}" ${canDrag ? 'draggable="true" ondragstart="onAppDragStart(event)" ondragover="onAppDragOver(event)" ondragleave="onAppDragLeave(event)" ondrop="onAppDrop(event)" ondragend="onAppDragEnd(event)"' : ''}>
+            <div class="app-icon-wrapper">
+              <div class="app-icon" style="background: ${cat.color}15;">${app.icon || '📱'}</div>
+              <button class="app-menu-btn" onclick="event.stopPropagation(); showAppMenu(${app.id}, event)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+            <div class="app-name" title="${app.name}">${app.name}</div>
+            <div class="app-desc">${app.description || 'No description'}</div>
+            <div class="app-footer">
+              <span class="app-category" style="background: ${cat.color}15; color: ${cat.color};">${app.category}</span>
+              <div style="display: flex; gap: 4px;">
+                ${app.prompt ? '<span style="font-size: 14px;" title="Has prompt">📝</span>' : ''}
+                ${app.links && app.links.length ? '<span style="font-size: 14px;" title="Has links">🔗</span>' : ''}
+                ${app.favorite ? '<svg class="app-favorite" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}</div>`;
+
+      // Render favorites
+      const favorites = apps.filter(a => a.favorite).sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
+      const favSection = document.getElementById('favoritesSection');
+      const favGrid = document.getElementById('favoritesGrid');
+      if (favorites.length > 0) {
+        favSection.style.display = 'block';
+        favGrid.innerHTML = favorites.slice(0, 5).map(app => `
+          <div class="stat-btn" onclick="openApp(${app.id})">
+            <span>${app.icon || '📱'}</span>
+            <span>${app.name}</span>
+          </div>
+        `).join('');
+      } else {
+        favSection.style.display = 'none';
+      }
+
+      // Render recent
+      const recent = [...apps].filter(a => a.lastOpened).sort((a, b) => (b.lastOpened || 0) - (a.lastOpened || 0)).slice(0, 5);
+      const recentSection = document.getElementById('recentSection');
+      const recentGrid = document.getElementById('recentGrid');
+      if (recent.length > 0) {
+        recentSection.style.display = 'block';
+        recentGrid.innerHTML = recent.map(app => `
+          <div class="stat-btn" onclick="openApp(${app.id})">
+            <span>${app.icon || '📱'}</span>
+            <span>${app.name}</span>
+          </div>
+        `).join('');
+      } else {
+        recentSection.style.display = 'none';
+      }
+    }
+
+    const iconOptions = ['📱','📚','📝','📖','🎓','🎯','🏆','💬','📊','🧩','🎮','🎵','🎧','🎤','📹','📷','🖼️','🎬','💡','🔬','🧪','📐','📏','🗂️','📁','📋','🗒️','🗓️','⏱️','⏰','🌍','🌎','🌏','🗺️','🧭','✈️','🚀','🛸','🚗','🚲','⚡','💻','🖥️','⌨️','🖱️','💾','💿','📀','🔧','🔨','⚙️','🔑','🔒','🔓','🛡️','✅','❌','❓','❗','💯','🔥','⭐','🌟','💫','🎪','🎭','🎨','🎲','🃏','🀄','🎰','🧠','💭','🗣️','👤','👥','👋','✋','👌','👍','👎','👏','🙌','🤝','💪','🦾','🤖','👽','👻','💀','🎃','🎁','🎈','🎉','🎊','🎖️','🏅','🥇','🥈','🥉','⚽','🏀','🏈','⚾','🎾','🏐','🏉','🎱','🪀','🏓','🏸','🏒','🏑','🥍','🏏','🪃','🥏','🏹','🎣','🤿','🥽','🎽','🛹','🛼','🛷','⛸️','🥌','🎿','⛷️','🏂','🪂','🏋️','🤼','🤸','🤺','⛹️','🤾','🏌️','🏇','🧘','🏄','🏊','🤽','🚣','🧗','🚴','🚵','🎠','🎡','🎢','💈','🚂','🚃','🚄','🚅','🚆','🚇','🚈','🚉','🚊','🚝','🚞','🚋','🚌','🚍','🚎','🚐','🚑','🚒','🚓','🚔','🚕','🚖','🚘','🚙','🛻','🚚','🚛','🚜','🏎️','🏍️','🛵','🦽','🦼','🛺','🛴','🚁','🛩️','🛫','🛬','🛰️','🛎️','🧳','⌛','⏳','⌚','⏲️','🗡️','⚔️','⚗️','🔭','📿','🧿','🪬','🚮','🚰','⚠️','🚸','⛔','🚫','🔃','🔄','⚛️','☮️','♻️','⚜️','🔱','📛','🔰','⭕','☑️','✔️','➰','➿','✳️','✴️','❇️','💱','💲','⚕️','🔅','🔆','📶','♾️','➕','➖','➗'];
+
+    function renderIconPicker() {
+      const current = document.getElementById('appIcon').value || '📱';
+      const container = document.getElementById('iconPicker');
+      let html = '';
+      for (let i = 0; i < iconOptions.length; i++) {
+        const icon = iconOptions[i];
+        const isSelected = icon === current;
+        html += '<div onclick="selectIcon(this)" data-icon="' + icon + '" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:19px;cursor:pointer;border-radius:8px;border:' + (isSelected ? '2px solid var(--emerald)' : '1px solid transparent') + ';background:' + (isSelected ? 'rgba(16, 185, 129, 0.15)' : 'var(--card)') + ';transition:all 0.15s;box-shadow:' + (isSelected ? '0 2px 8px rgba(16, 185, 129, 0.25)' : 'none') + ';">' + icon + '</div>';
+      }
+      container.innerHTML = html;
+    }
+
+    function selectIcon(el) {
+      document.getElementById('appIcon').value = el.dataset.icon;
+      document.getElementById('iconTogglePreview').textContent = el.dataset.icon;
+      renderIconPicker();
+    }
+
+    function toggleIconPicker() {
+      const picker = document.getElementById('iconPicker');
+      const customRow = document.getElementById('iconCustomRow');
+      const label = document.getElementById('iconToggleLabel');
+      const isOpen = picker.style.display === 'flex';
+      picker.style.display = isOpen ? 'none' : 'flex';
+      customRow.style.display = isOpen ? 'none' : 'flex';
+      label.textContent = isOpen ? 'Choose icon ▾' : 'Close ▴';
+    }
+
+    function useCustomIcon() {
+      const input = document.getElementById('customIconInput');
+      const val = input.value.trim();
+      if (!val) return;
+      document.getElementById('appIcon').value = val;
+      document.getElementById('iconTogglePreview').textContent = val;
+      renderIconPicker();
+      input.value = '';
+    }
+
+    function openAddModal() {
+      document.getElementById('addModal').classList.add('active');
+      document.getElementById('modalTitle').textContent = 'Add App';
+      document.getElementById('saveAppBtn').textContent = 'Add App';
+      document.getElementById('appName').value = '';
+      document.getElementById('appDesc').value = '';
+      document.getElementById('appIcon').value = '📱';
+      document.getElementById('iconTogglePreview').textContent = '📱';
+      document.getElementById('iconPicker').style.display = 'none';
+      document.getElementById('iconCustomRow').style.display = 'none';
+      document.getElementById('customIconInput').value = '';
+      document.getElementById('iconToggleLabel').textContent = 'Choose icon ▾';
+      document.getElementById('appPrompt').value = '';
+      document.getElementById('newLinkInput').value = '';
+      currentAppLinks = [];
+      renderAppLinks();
+      renderIconPicker();
+      document.getElementById('appCategory').value = 'Other';
+      document.getElementById('uploadFileName').style.display = 'none';
+      document.getElementById('uploadFileName').textContent = '';
+      document.getElementById('appFileInput').value = '';
+      editingAppId = null;
+    }
+
+    function editApp(id) {
+      const app = apps.find(a => a.id === id);
+      if (!app) return;
+
+      editingAppId = id;
+      document.getElementById('addModal').classList.add('active');
+      document.getElementById('modalTitle').textContent = 'Edit App';
+      document.getElementById('saveAppBtn').textContent = 'Save Changes';
+      document.getElementById('appName').value = app.name || '';
+      document.getElementById('appDesc').value = app.description || '';
+      document.getElementById('appIcon').value = app.icon || '📱';
+      document.getElementById('iconTogglePreview').textContent = app.icon || '📱';
+      document.getElementById('iconPicker').style.display = 'none';
+      document.getElementById('iconCustomRow').style.display = 'none';
+      document.getElementById('customIconInput').value = '';
+      document.getElementById('iconToggleLabel').textContent = 'Choose icon ▾';
+      document.getElementById('appPrompt').value = app.prompt || '';
+      document.getElementById('newLinkInput').value = '';
+      currentAppLinks = app.links || [];
+      renderAppLinks();
+      renderIconPicker();
+      document.getElementById('appCategory').value = app.category || 'Other';
+      document.getElementById('uploadFileName').style.display = 'none';
+      document.getElementById('uploadFileName').textContent = '';
+      document.getElementById('appFileInput').value = '';
+      closeMenu();
+    }
+
+    function closeAddModal() {
+      document.getElementById('addModal').classList.remove('active');
+      editingAppId = null;
+    }
+
+    let currentAppLinks = [];
+
+    function renderAppLinks() {
+      const container = document.getElementById('appLinksContainer');
+      container.innerHTML = currentAppLinks.map((link, i) => `
+        <div style="display: flex; align-items: center; gap: 8px; background: var(--accent); padding: 8px 12px; border-radius: 8px;">
+          <a href="${link}" target="_blank" style="flex: 1; font-size: 13px; color: var(--emerald); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${link}</a>
+          <button type="button" onclick="removeAppLink(${i})" style="background: none; border: none; cursor: pointer; color: var(--danger); font-size: 16px;">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function addAppLink() {
+      const input = document.getElementById('newLinkInput');
+      const link = input.value.trim();
+      if (link) {
+        currentAppLinks.push(link);
+        renderAppLinks();
+        input.value = '';
+      }
+    }
+
+    function removeAppLink(index) {
+      currentAppLinks.splice(index, 1);
+      renderAppLinks();
+    }
+
+    function setupFileUpload() {
+      const upload = document.querySelector('.file-upload');
+      const input = document.getElementById('appFileInput');
+
+      upload.addEventListener('click', () => input.click());
+      upload.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        upload.style.borderColor = 'var(--emerald)';
+        upload.style.background = 'var(--accent)';
+      });
+      upload.addEventListener('dragleave', () => {
+        upload.style.borderColor = '';
+        upload.style.background = '';
+      });
+      upload.addEventListener('drop', (e) => {
+        e.preventDefault();
+        upload.style.borderColor = '';
+        upload.style.background = '';
+        if (e.dataTransfer.files.length) {
+          input.files = e.dataTransfer.files;
+          handleFileSelect(e.dataTransfer.files[0]);
+        }
+      });
+      input.addEventListener('change', (e) => {
+        if (e.target.files.length) {
+          handleFileSelect(e.target.files[0]);
+        }
+      });
+    }
+
+    function handleFileSelect(file) {
+      document.getElementById('uploadFileName').textContent = `✓ ${file.name}`;
+      document.getElementById('uploadFileName').style.display = 'block';
+      if (!document.getElementById('appName').value) {
+        document.getElementById('appName').value = file.name.replace(/\.html?$/i, '');
+      }
+    }
+
+    async function saveApp() {
+      const file = document.getElementById('appFileInput').files[0];
+      const name = document.getElementById('appName').value.trim();
+      const description = document.getElementById('appDesc').value.trim();
+      const icon = document.getElementById('appIcon').value.trim() || '📱';
+      const category = document.getElementById('appCategory').value;
+      const prompt = document.getElementById('appPrompt').value.trim();
+      const links = [...currentAppLinks];
+
+      if (!name) return alert('Please enter an app name');
+
+      let html = '';
+      if (file) {
+        html = await file.text();
+      }
+
+      if (editingAppId) {
+        // Update existing app
+        const updateData = { name, description, icon, category, prompt, links };
+        if (html) updateData.html = html;
+        await db.apps.update(editingAppId, updateData);
+      } else {
+        // Add new app
+        const maxOrder = apps.reduce((max, a) => Math.max(max, a.sortOrder ?? 0), 0);
+        await db.apps.add({
+          name,
+          description,
+          icon,
+          category,
+          prompt,
+          links,
+          html,
+          favorite: false,
+          sortOrder: maxOrder + 1,
+          createdAt: Date.now()
+        });
+      }
+
+      apps = await db.apps.toArray();
+      renderApps();
+      renderCategories();
+      updateCounts();
+      closeAddModal();
+    }
+
+    async function openApp(id) {
+      const app = apps.find(a => a.id === id);
+      if (!app || !app.html) return;
+
+      currentApp = app;
+      await db.apps.update(id, { lastOpened: Date.now() });
+      apps = await db.apps.toArray();
+
+      document.getElementById('runnerIcon').textContent = app.icon || '📱';
+      document.getElementById('runnerName').textContent = app.name;
+
+      const frame = document.getElementById('runnerFrame');
+      frame.srcdoc = app.html;
+
+      updateFavoriteButton();
+      switchView('app-runner');
+
+      // Reset fullscreen state
+      updateFullscreenBtn(false);
+    }
+
+    function updateFavoriteButton() {
+      const btn = document.getElementById('runnerFavorite');
+      if (!btn) return;
+      if (currentApp?.favorite) {
+        btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="color: var(--amber);"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+      } else {
+        btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+      }
+    }
+
+    async function toggleCurrentFavorite() {
+      if (!currentApp) return;
+      await db.apps.update(currentApp.id, { favorite: !currentApp.favorite });
+      apps = await db.apps.toArray();
+      currentApp = apps.find(a => a.id === currentApp.id);
+      updateFavoriteButton();
+      renderApps();
+    }
+
+    function refreshRunner() {
+      document.getElementById('runnerFrame').srcdoc = currentApp.html;
+    }
+
+    function exportCurrentApp() {
+      if (!currentApp) return;
+      const blob = new Blob([currentApp.html], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentApp.name}.html`;
+      a.click();
+    }
+
+    function toggleRunnerFullscreen() {
+      const runner = document.getElementById('runnerView');
+      if (!document.fullscreenElement) {
+        runner.classList.add('fullscreen');
+        runner.requestFullscreen().catch(() => {});
+        updateFullscreenBtn(true);
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function updateFullscreenBtn(isFs) {
+      const btn = document.getElementById('runnerFullscreenBtn');
+      if (isFs) {
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></svg>';
+        btn.title = 'Exit fullscreen';
+      } else {
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>';
+        btn.title = 'Toggle fullscreen';
+      }
+    }
+
+    // Sync state when browser exits fullscreen (e.g. Escape key)
+    document.addEventListener('fullscreenchange', () => {
+      const runner = document.getElementById('runnerView');
+      if (!document.fullscreenElement) {
+        runner.classList.remove('fullscreen');
+        runner.querySelector('.runner-toolbar').classList.remove('peek');
+        updateFullscreenBtn(false);
+      }
+    });
+
+    function showAppMenu(id, e) {
+      const app = apps.find(a => a.id === id);
+      const menu = document.getElementById('dropdownMenu');
+      menu.innerHTML = `
+        <div class="dropdown-item" onclick="editApp(${id})">✏️ Edit</div>
+        ${app.prompt ? '<div class="dropdown-item" onclick="copyAppPrompt(' + id + ')">📝 Copy Prompt</div>' : ''}
+        <div class="dropdown-item" onclick="toggleAppFavorite(${id})">${app.favorite ? '☆ Unfavorite' : '★ Favorite'}</div>
+        <div class="dropdown-item" onclick="exportApp(${id})">↓ Export</div>
+        <div class="dropdown-item danger" onclick="deleteApp(${id})">🗑 Delete</div>
+      `;
+      menu.style.left = e.clientX + 'px';
+      menu.style.top = e.clientY + 'px';
+      menu.classList.add('active');
+
+      setTimeout(() => {
+        document.addEventListener('click', closeMenu, { once: true });
+      }, 0);
+    }
+
+    function closeMenu() {
+      document.getElementById('dropdownMenu').classList.remove('active');
+    }
+
+    async function copyAppPrompt(id) {
+      const app = apps.find(a => a.id === id);
+      if (!app || !app.prompt) return;
+      await navigator.clipboard.writeText(app.prompt);
+      alert('Prompt copied to clipboard!');
+      closeMenu();
+    }
+
+    async function toggleAppFavorite(id) {
+      const app = apps.find(a => a.id === id);
+      await db.apps.update(id, { favorite: !app.favorite });
+      apps = await db.apps.toArray();
+      renderApps();
+      closeMenu();
+    }
+
+    function exportApp(id) {
+      const app = apps.find(a => a.id === id);
+      if (!app || !app.html) return;
+      const blob = new Blob([app.html], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${app.name}.html`;
+      a.click();
+      closeMenu();
+    }
+
+    async function deleteApp(id) {
+      if (!confirm('Delete this app?')) return;
+      await db.apps.delete(id);
+      apps = await db.apps.toArray();
+      renderApps();
+      renderCategories();
+      updateCounts();
+      closeMenu();
+    }
+
+    // =============================================
+    // APP DRAG & DROP REORDERING
+    // =============================================
+    let draggedAppId = null;
+
+    function onAppDragStart(e) {
+      const card = e.target.closest('.app-card');
+      draggedAppId = parseInt(card.dataset.appId);
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggedAppId);
+      // Prevent the click from firing after drop
+      setTimeout(() => card.style.pointerEvents = 'none', 0);
+    }
+
+    function onAppDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const card = e.target.closest('.app-card');
+      if (card && parseInt(card.dataset.appId) !== draggedAppId) {
+        card.classList.add('drag-over');
+      }
+    }
+
+    function onAppDragLeave(e) {
+      const card = e.target.closest('.app-card');
+      if (card) card.classList.remove('drag-over');
+    }
+
+    async function onAppDrop(e) {
+      e.preventDefault();
+      const targetCard = e.target.closest('.app-card');
+      if (!targetCard) return;
+      const targetId = parseInt(targetCard.dataset.appId);
+      if (targetId === draggedAppId) return;
+
+      // Get current sorted order
+      const sorted = [...apps].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
+      const fromIdx = sorted.findIndex(a => a.id === draggedAppId);
+      const toIdx = sorted.findIndex(a => a.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      // Reorder
+      const [moved] = sorted.splice(fromIdx, 1);
+      sorted.splice(toIdx, 0, moved);
+
+      // Save new order
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].sortOrder !== i) {
+          await db.apps.update(sorted[i].id, { sortOrder: i });
+        }
+      }
+
+      apps = await db.apps.toArray();
+      renderApps();
+    }
+
+    function onAppDragEnd(e) {
+      draggedAppId = null;
+      document.querySelectorAll('.app-card').forEach(c => {
+        c.classList.remove('dragging', 'drag-over');
+        c.style.pointerEvents = '';
+      });
+    }
+
+    // =============================================
+    // CONTENT FILES
+    // =============================================
+    function renderFolders() {
+      const container = document.getElementById('folderList');
+      const allCount = contentFiles.length;
+      
+      let html = `
+        <div class="category-item ${selectedFolder === null ? 'active' : ''}" onclick="selectFolder(null)" style="padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px;">
+          <span style="font-size: 14px;">📁</span>
+          <span>All Files</span>
+          <span style="margin-left: auto; font-size: 11px; color: var(--muted);">${allCount}</span>
+        </div>
+      `;
+      
+      fileFolders.forEach(folder => {
+        const count = contentFiles.filter(f => f.folder === folder.id).length;
+        html += `
+          <div class="category-item ${selectedFolder === folder.id ? 'active' : ''}" style="padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; position: relative;" onclick="selectFolder(${folder.id})">
+            <span style="font-size: 14px;">📂</span>
+            <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${folder.name}</span>
+            <span style="font-size: 11px; color: var(--muted);">${count}</span>
+            <button class="btn btn-ghost btn-icon" style="padding: 2px; opacity: 0.5;" onclick="event.stopPropagation(); deleteFolder(${folder.id})">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        `;
+      });
+      
+      container.innerHTML = html;
+    }
+    
+    function selectFolder(id) {
+      selectedFolder = id;
+      renderFolders();
+      renderContentFiles();
+    }
+
+    function renderContentFiles() {
+      const container = document.getElementById('filesContainer');
+      
+      // Filter by selected folder
+      let filtered = contentFiles;
+      if (selectedFolder !== null) {
+        filtered = contentFiles.filter(f => f.folder === selectedFolder);
+      }
+      
+      // Update title
+      const title = document.getElementById('filesTitle');
+      const subtitle = document.getElementById('filesSubtitle');
+      if (selectedFolder !== null) {
+        const folder = fileFolders.find(f => f.id === selectedFolder);
+        title.textContent = folder ? folder.name : 'Files';
+        subtitle.textContent = `${filtered.length} file${filtered.length !== 1 ? 's' : ''}`;
+      } else {
+        title.textContent = 'All Content Files';
+        subtitle.textContent = `${filtered.length} file${filtered.length !== 1 ? 's' : ''}`;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--muted);"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+            </div>
+            <h3 class="empty-title">${selectedFolder !== null ? 'No files in this folder' : 'No content files'}</h3>
+            <p class="empty-desc">Upload TXT, JSON, or DOCX files</p>
+          </div>
+        `;
+        return;
+      }
+
+      const typeIcons = { txt: '📄', json: '📋', docx: '📘' };
+      const typeColors = {
+        txt: 'background: rgba(16, 185, 129, 0.1);',
+        json: 'background: rgba(245, 158, 11, 0.1);',
+        docx: 'background: rgba(59, 130, 246, 0.1);'
+      };
+      
+      const folderOptions = fileFolders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+
+      container.innerHTML = `<div class="files-grid">${filtered.map((file, i) => `
+        <div class="file-card" style="animation-delay: ${i * 0.03}s;">
+          <div class="file-icon" style="${typeColors[file.type] || ''}">${typeIcons[file.type] || '📁'}</div>
+          <div class="file-name">${file.name}</div>
+          <div class="file-meta">${formatSize(file.size)} • ${file.type.toUpperCase()}</div>
+          <div style="margin-top: 8px;">
+            <select class="form-input" style="font-size: 11px; padding: 4px 8px;" onchange="moveFileToFolder(${file.id}, this.value)">
+              <option value="">No folder</option>
+              ${folderOptions.replace(new RegExp('value="' + file.folder + '"'), 'value="' + file.folder + '" selected')}
+            </select>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 10px;">
+            <button class="btn btn-outline btn-sm" style="flex: 1;" onclick="viewFile(${file.id})">View</button>
+            <button class="btn btn-ghost btn-icon btn-sm" style="color: var(--danger);" onclick="deleteFile(${file.id})">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join('')}</div>`;
+    }
+    
+    async function moveFileToFolder(fileId, folderId) {
+      const folder = folderId ? parseInt(folderId) : null;
+      await db.contentFiles.update(fileId, { folder });
+      contentFiles = await db.contentFiles.toArray();
+      renderFolders();
+      renderContentFiles();
+    }
+
+    async function uploadFiles(input, type) {
+      for (const file of input.files) {
+        const content = await readFileContent(file, type);
+        await db.contentFiles.add({
+          name: file.name,
+          type,
+          content,
+          size: file.size,
+          createdAt: Date.now()
+        });
+      }
+      contentFiles = await db.contentFiles.toArray();
+      renderContentFiles();
+      updateCounts();
+      renderSettingsStats();
+      input.value = '';
+    }
+
+    function readFileContent(file, type) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        if (type === 'docx') {
+          reader.readAsArrayBuffer(file);
+          reader.onload = () => resolve(reader.result);
+        } else {
+          reader.readAsText(file);
+          reader.onload = () => resolve(reader.result);
+        }
+      });
+    }
+
+    async function viewFile(id) {
+      const file = contentFiles.find(f => f.id === id);
+      if (!file) return;
+
+      const typeIcons = { txt: '📄', json: '📋', docx: '📘' };
+      document.getElementById('previewIcon').textContent = typeIcons[file.type] || '📁';
+      document.getElementById('previewTitle').textContent = file.name;
+      document.getElementById('previewMeta').textContent = `${formatSize(file.size)} • ${file.type.toUpperCase()}`;
+
+      const body = document.getElementById('previewBody');
+      const copyBtn = document.getElementById('previewCopyBtn');
+
+      if (file.content instanceof ArrayBuffer) {
+        body.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted);"><p style="font-size: 36px; margin-bottom: 12px;">📘</p><p>Binary DOCX file — preview not available</p></div>';
+        copyBtn.style.display = 'none';
+      } else {
+        let content = file.content || '';
+        let html = '';
+
+        if (file.type === 'json') {
+          try {
+            const formatted = JSON.stringify(JSON.parse(content), null, 2);
+            html = syntaxHighlightJSON(formatted);
+          } catch {
+            html = escapeHtml(content);
+          }
+        } else {
+          html = escapeHtml(content);
+        }
+
+        // Wrap lines with line numbers
+        const lines = html.split('\n').map(line => `<span class="line">${line}</span>`).join('\n');
+        body.innerHTML = `<pre class="file-preview-content file-preview-lines">${lines}</pre>`;
+        copyBtn.style.display = '';
+      }
+
+      // Reset copy button
+      const copyBtnEl = document.getElementById('previewCopyBtn');
+      copyBtnEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> Copy';
+      copyBtnEl.classList.remove('copied');
+
+      document.getElementById('filePreviewModal').classList.add('active');
+    }
+
+    function syntaxHighlightJSON(str) {
+      return escapeHtml(str).replace(
+        /("(\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false)\b|null|\b-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?\b)/g,
+        function(match) {
+          let cls = 'json-number';
+          if (/^"/.test(match)) {
+            if (/:$/.test(match)) {
+              cls = 'json-key';
+              // Remove trailing colon for wrapping, add it back outside span
+              return '<span class="' + cls + '">' + match.slice(0, -1) + '</span>:';
+            } else {
+              cls = 'json-string';
+            }
+          } else if (/true|false/.test(match)) {
+            cls = 'json-bool';
+          } else if (match === 'null') {
+            cls = 'json-null';
+          }
+          return '<span class="' + cls + '">' + match + '</span>';
+        }
+      ).replace(/([{}\[\]])/g, '<span class="json-bracket">$1</span>');
+    }
+
+    function closeFilePreview() {
+      document.getElementById('filePreviewModal').classList.remove('active');
+    }
+
+    async function copyPreviewContent() {
+      const pre = document.querySelector('.file-preview-content');
+      if (!pre) return;
+      await navigator.clipboard.writeText(pre.textContent);
+      const btn = document.getElementById('previewCopyBtn');
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Copied';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> Copy';
+        btn.classList.remove('copied');
+      }, 2000);
+    }
+
+    async function deleteFile(id) {
+      if (!confirm('Delete this file?')) return;
+      await db.contentFiles.delete(id);
+      contentFiles = await db.contentFiles.toArray();
+      renderContentFiles();
+      updateCounts();
+      renderSettingsStats();
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    // =============================================
+    // PROMPTS
+    // =============================================
+    function renderPrompts() {
+      const container = document.getElementById('promptsContainer');
+      const searchQuery = document.getElementById('promptSearchInput')?.value?.toLowerCase() || '';
+
+      let filtered = prompts;
+      if (searchQuery) {
+        filtered = prompts.filter(p =>
+          p.title.toLowerCase().includes(searchQuery) ||
+          p.text.toLowerCase().includes(searchQuery) ||
+          (p.tags || []).some(t => t.toLowerCase().includes(searchQuery))
+        );
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon" style="background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(139, 92, 246, 0.05));">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--violet);"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/></svg>
+            </div>
+            <h3 class="empty-title">No prompts yet</h3>
+            <p class="empty-desc">Save your AI prompts here for quick access</p>
+            <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--violet), #a855f7);" onclick="openPromptModal()">Add Prompt</button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 16px;">
+        ${filtered.map((prompt, i) => `
+          <div class="prompt-card" style="animation-delay: ${i * 0.03}s;">
+            <div class="prompt-card-header">
+              <div class="prompt-card-title">${prompt.title}</div>
+              <div class="prompt-card-actions">
+                <button class="btn btn-ghost btn-icon btn-sm" onclick="openPromptModal(${prompt.id})">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                </button>
+                <button class="btn btn-ghost btn-icon btn-sm" style="color: var(--danger);" onclick="deletePrompt(${prompt.id})">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="prompt-card-text">${escapeHtml(prompt.text)}</div>
+            <div class="prompt-card-footer">
+              <div class="prompt-tags">
+                ${(prompt.tags || []).map(t => `<span class="prompt-tag">${t}</span>`).join('')}
+              </div>
+              <button class="btn btn-sm btn-outline prompt-copy-btn" onclick="copyPrompt(${prompt.id}, this)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                Copy
+              </button>
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function openPromptModal(id = null) {
+      editingPromptId = id;
+      const modal = document.getElementById('promptModal');
+      const title = document.getElementById('promptModalTitle');
+
+      if (id) {
+        const prompt = prompts.find(p => p.id === id);
+        document.getElementById('promptTitle').value = prompt.title;
+        document.getElementById('promptText').value = prompt.text;
+        document.getElementById('promptTags').value = (prompt.tags || []).join(', ');
+        title.textContent = 'Edit Prompt';
+      } else {
+        document.getElementById('promptTitle').value = '';
+        document.getElementById('promptText').value = '';
+        document.getElementById('promptTags').value = '';
+        title.textContent = 'Add Prompt';
+      }
+
+      modal.classList.add('active');
+    }
+
+    function closePromptModal() {
+      document.getElementById('promptModal').classList.remove('active');
+      editingPromptId = null;
+    }
+
+    async function savePrompt() {
+      const title = document.getElementById('promptTitle').value.trim();
+      const text = document.getElementById('promptText').value.trim();
+      const tagsStr = document.getElementById('promptTags').value;
+      const tags = tagsStr.split(',').map(t => t.trim()).filter(t => t);
+
+      if (!title || !text) return alert('Please fill in title and text');
+
+      if (editingPromptId) {
+        await db.prompts.update(editingPromptId, { title, text, tags, updatedAt: Date.now() });
+      } else {
+        await db.prompts.add({ title, text, tags, createdAt: Date.now(), updatedAt: Date.now() });
+      }
+
+      prompts = await db.prompts.toArray();
+      renderPrompts();
+      updateCounts();
+      renderSettingsStats();
+      closePromptModal();
+    }
+
+    async function deletePrompt(id) {
+      if (!confirm('Delete this prompt?')) return;
+      await db.prompts.delete(id);
+      prompts = await db.prompts.toArray();
+      renderPrompts();
+      updateCounts();
+      renderSettingsStats();
+    }
+
+    async function copyPrompt(id, btn) {
+      const prompt = prompts.find(p => p.id === id);
+      if (!prompt) return;
+
+      await navigator.clipboard.writeText(prompt.text);
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Copied';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> Copy';
+        btn.classList.remove('copied');
+      }, 2000);
+    }
+
+    // =============================================
+    // LINKS
+    // =============================================
+    function renderLinks() {
+      const container = document.getElementById('linksContainer');
+      const searchQuery = document.getElementById('linkSearchInput')?.value?.toLowerCase() || '';
+
+      let filtered = links;
+      if (searchQuery) {
+        filtered = links.filter(l =>
+          l.title.toLowerCase().includes(searchQuery) ||
+          l.url.toLowerCase().includes(searchQuery) ||
+          (l.description || '').toLowerCase().includes(searchQuery) ||
+          (l.tags || []).some(t => t.toLowerCase().includes(searchQuery))
+        );
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon" style="background: linear-gradient(135deg, rgba(6, 182, 212, 0.1), rgba(6, 182, 212, 0.05));">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--cyan);"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </div>
+            <h3 class="empty-title">No links yet</h3>
+            <p class="empty-desc">Save your important AI & Vibe Coding links</p>
+            <button class="btn btn-primary" style="background: linear-gradient(135deg, var(--cyan), var(--blue));" onclick="openLinkModal()">Add Link</button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((link, i) => {
+        let favicon = '';
+        try {
+          const url = new URL(link.url);
+          favicon = `https://www.google.com/s2/favicons?domain=${url.hostname}&sz=24`;
+        } catch (e) {}
+
+        return `
+          <div class="link-card" style="animation-delay: ${i * 0.03}s;">
+            <div style="display: flex; align-items: flex-start; gap: 14px;">
+              <div style="width: 40px; height: 40px; border-radius: 10px; background: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                ${favicon ? `<img src="${favicon}" width="20" height="20" onerror="this.style.display='none'">` : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--muted);"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`}
+              </div>
+              <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                  <a href="${link.url}" target="_blank" rel="noopener" class="link-card-title" style="text-decoration: none;">${link.title}</a>
+                  <div style="display: flex; gap: 4px;">
+                    <button class="btn btn-ghost btn-icon btn-sm" onclick="copyLinkUrl('${link.url}', this)" title="Copy URL">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    </button>
+                    <button class="btn btn-ghost btn-icon btn-sm" onclick="openLinkModal(${link.id})" title="Edit">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                    </button>
+                    <button class="btn btn-ghost btn-icon btn-sm" style="color: var(--danger);" onclick="deleteLink(${link.id})" title="Delete">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="link-card-url">${link.url}</div>
+                ${link.description ? `<p style="font-size: 13px; color: var(--muted); margin-bottom: 10px;">${link.description}</p>` : ''}
+                ${(link.tags || []).length > 0 ? `
+                  <div class="link-tags">
+                    ${link.tags.map(t => `<span class="link-tag">${t}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openLinkModal(id = null) {
+      editingLinkId = id;
+      const modal = document.getElementById('linkModal');
+      const title = document.getElementById('linkModalTitle');
+
+      if (id) {
+        const link = links.find(l => l.id === id);
+        document.getElementById('linkTitle').value = link.title;
+        document.getElementById('linkUrl').value = link.url;
+        document.getElementById('linkDescription').value = link.description || '';
+        document.getElementById('linkTags').value = (link.tags || []).join(', ');
+        title.textContent = 'Edit Link';
+      } else {
+        document.getElementById('linkTitle').value = '';
+        document.getElementById('linkUrl').value = '';
+        document.getElementById('linkDescription').value = '';
+        document.getElementById('linkTags').value = '';
+        title.textContent = 'Add Link';
+      }
+
+      modal.classList.add('active');
+    }
+
+    function closeLinkModal() {
+      document.getElementById('linkModal').classList.remove('active');
+      editingLinkId = null;
+    }
+
+    async function saveLink() {
+      const title = document.getElementById('linkTitle').value.trim();
+      const url = document.getElementById('linkUrl').value.trim();
+      const description = document.getElementById('linkDescription').value.trim();
+      const tagsStr = document.getElementById('linkTags').value;
+      const tags = tagsStr.split(',').map(t => t.trim()).filter(t => t);
+
+      if (!title || !url) return alert('Please fill in title and URL');
+
+      try {
+        new URL(url);
+      } catch {
+        return alert('Please enter a valid URL');
+      }
+
+      if (editingLinkId) {
+        await db.links.update(editingLinkId, { title, url, description, tags });
+      } else {
+        await db.links.add({ title, url, description, tags, createdAt: Date.now() });
+      }
+
+      links = await db.links.toArray();
+      renderLinks();
+      updateCounts();
+      renderSettingsStats();
+      closeLinkModal();
+    }
+
+    async function deleteLink(id) {
+      if (!confirm('Delete this link?')) return;
+      await db.links.delete(id);
+      links = await db.links.toArray();
+      renderLinks();
+      updateCounts();
+      renderSettingsStats();
+    }
+
+    async function copyLinkUrl(url, btn) {
+      await navigator.clipboard.writeText(url);
+      const original = btn.innerHTML;
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>';
+      setTimeout(() => { btn.innerHTML = original; }, 2000);
+    }
+
+    // =============================================
+    // SETTINGS
+    // =============================================
+    function renderSettingsStats() {
+      document.getElementById('statApps').textContent = apps.length;
+      document.getElementById('statFiles').textContent = contentFiles.length;
+      document.getElementById('statPrompts').textContent = prompts.length;
+      document.getElementById('statLinks').textContent = links.length;
+
+      const totalSize = contentFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+      document.getElementById('statSize').textContent = formatSize(totalSize);
+    }
+
+    async function exportAllData() {
+      const data = {
+        apps,
+        contentFiles,
+        categories,
+        prompts,
+        links,
+        fileFolders,
+        exportDate: new Date().toISOString(),
+        version: '1.8.0'
+      };
+
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `langapps-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+    }
+
+    async function importAllData(input) {
+      const file = input.files[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+
+        if (!data.apps && !data.contentFiles && !data.prompts && !data.links) {
+          alert('Invalid backup file format');
+          return;
+        }
+
+        const counts = [];
+        if (data.apps?.length) counts.push(`${data.apps.length} apps`);
+        if (data.contentFiles?.length) counts.push(`${data.contentFiles.length} files`);
+        if (data.prompts?.length) counts.push(`${data.prompts.length} prompts`);
+        if (data.links?.length) counts.push(`${data.links.length} links`);
+
+        if (!confirm(`Import ${counts.join(', ')}?\n\nThis will ADD to your existing data.`)) return;
+
+        let imported = { apps: 0, files: 0, prompts: 0, links: 0, categories: 0 };
+
+        // Import categories
+        if (data.categories?.length) {
+          for (const cat of data.categories) {
+            const exists = categories.find(c => c.name === cat.name);
+            if (!exists) {
+              delete cat.id;
+              await db.categories.add(cat);
+              imported.categories++;
+            }
+          }
+        }
+
+        // Import apps
+        if (data.apps?.length) {
+          for (const app of data.apps) {
+            delete app.id;
+            await db.apps.add(app);
+            imported.apps++;
+          }
+        }
+
+        // Import content files
+        if (data.contentFiles?.length) {
+          for (const file of data.contentFiles) {
+            delete file.id;
+            await db.contentFiles.add(file);
+            imported.files++;
+          }
+        }
+
+        // Import prompts
+        if (data.prompts?.length) {
+          for (const prompt of data.prompts) {
+            delete prompt.id;
+            await db.prompts.add(prompt);
+            imported.prompts++;
+          }
+        }
+
+        // Import links
+        if (data.links?.length) {
+          for (const link of data.links) {
+            delete link.id;
+            await db.links.add(link);
+            imported.links++;
+          }
+        }
+
+        // Import file folders
+        if (data.fileFolders?.length) {
+          for (const folder of data.fileFolders) {
+            delete folder.id;
+            await db.fileFolders.add(folder);
+          }
+        }
+
+        alert(`Import complete!\n\nApps: ${imported.apps}\nFiles: ${imported.files}\nPrompts: ${imported.prompts}\nLinks: ${imported.links}\nCategories: ${imported.categories}`);
+
+        // Reload data
+        [apps, contentFiles, categories, prompts, links, fileFolders] = await Promise.all([
+          db.apps.toArray(),
+          db.contentFiles.toArray(),
+          db.categories.toArray(),
+          db.prompts.toArray(),
+          db.links.toArray(),
+          db.fileFolders.toArray()
+        ]);
+
+        renderCategories();
+        renderApps();
+        renderFolders();
+        renderContentFiles();
+        renderPrompts();
+        renderLinks();
+        updateCounts();
+        renderSettingsStats();
+
+      } catch (err) {
+        alert('Error importing file: ' + err.message);
+      }
+
+      input.value = '';
+    }
+
+    async function clearAllData() {
+      if (!confirm('Delete ALL data?')) return;
+      if (!confirm('Really? This cannot be undone!')) return;
+
+      await db.apps.clear();
+      await db.contentFiles.clear();
+      await db.categories.clear();
+      await db.prompts.clear();
+      await db.links.clear();
+      await db.fileFolders.clear();
+
+      location.reload();
+    }
+
+    // =============================================
+    // FILE PICKER (for child apps)
+    // =============================================
+    let pickerResolve = null;
+    let pickerType = 'all';
+    let pickerFolder = null;
+    let selectedPickerFile = null;
+
+    function setupFilePicker() {
+      // Listen for postMessage from child apps
+      window.addEventListener('message', async (e) => {
+        if (e.data?.type === 'shell-request') {
+          handleShellRequest(e.data);
+        }
+      });
+
+      // Inject file input interception into child iframes
+      const frame = document.getElementById('runnerFrame');
+      frame.addEventListener('load', () => {
+        try {
+          // Inject script to intercept file inputs
+          const script = frame.contentDocument.createElement('script');
+          script.textContent = `
+            (function() {
+              if (window.__shellInjected) return;
+              window.__shellInjected = true;
+
+              window.addEventListener('message', function(e) {
+                if (e.data && e.data.type === 'shell-init') {
+                  window.__shellReady = true;
+                }
+                if (e.data && e.data.type === 'shell-response' && e.data.action === 'pickFile') {
+                  const file = e.data.file;
+                  const input = window.__pendingFileInput;
+                  if (file && input) {
+                    // Create a File object from the content
+                    let blob;
+                    if (file.content instanceof ArrayBuffer) {
+                      blob = new Blob([file.content], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+                    } else {
+                      const mimeType = file.type === 'json' ? 'application/json' : (file.type === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain');
+                      blob = new Blob([file.content], { type: mimeType });
+                    }
+                    const fileObj = new File([blob], file.name, { type: blob.type });
+
+                    // Create a DataTransfer to set the files property
+                    const dt = new DataTransfer();
+                    dt.items.add(fileObj);
+                    input.files = dt.files;
+
+                    // Trigger change event
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                  }
+                  window.__pendingFileInput = null;
+                }
+              });
+
+              document.addEventListener('click', function(e) {
+                const input = e.target.closest('input[type="file"]');
+                if (input && !input.dataset.shellHandled) {
+                  const accept = input.accept || '';
+                  const isTextFile = accept.includes('.txt') || accept.includes('text');
+                  const isJsonFile = accept.includes('.json') || accept.includes('application/json');
+                  const isDocxFile = accept.includes('.docx');
+
+                  if (isTextFile || isJsonFile || isDocxFile || accept === '' || accept === '*') {
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    window.parent.postMessage({
+                      type: 'shell-request',
+                      action: 'pickFile',
+                      fileType: isJsonFile ? 'json' : (isDocxFile ? 'docx' : (isTextFile ? 'txt' : 'all'))
+                    }, '*');
+
+                    window.__pendingFileInput = input;
+                  }
+                }
+              }, true);
+            })();
+          `;
+          frame.contentDocument.head.appendChild(script);
+          frame.contentWindow.postMessage({ type: 'shell-init' }, '*');
+        } catch (e) {}
+      });
+    }
+
+    async function handleShellRequest(msg) {
+      const frame = document.getElementById('runnerFrame');
+
+      switch (msg.action) {
+        case 'listFiles':
+          const files = contentFiles.map(f => ({
+            id: f.id,
+            name: f.name,
+            type: f.type,
+            size: f.size,
+            tags: f.tags || []
+          }));
+          frame.contentWindow.postMessage({ type: 'shell-response', action: 'listFiles', files }, '*');
+          break;
+
+        case 'pickFile':
+          const file = await openPicker(msg.fileType || 'all');
+          if (file) {
+            frame.contentWindow.postMessage({
+              type: 'shell-response',
+              action: 'pickFile',
+              file: {
+                id: file.id,
+                name: file.name,
+                type: file.type,
+                content: file.content,
+                size: file.size
+              }
+            }, '*');
+          } else {
+            frame.contentWindow.postMessage({ type: 'shell-response', action: 'pickFile', file: null }, '*');
+          }
+          break;
+
+        case 'getFile':
+          const f = contentFiles.find(f => f.id === msg.fileId || f.name === msg.fileName);
+          if (f) {
+            frame.contentWindow.postMessage({
+              type: 'shell-response',
+              action: 'getFile',
+              file: {
+                id: f.id,
+                name: f.name,
+                type: f.type,
+                content: f.content,
+                size: f.size
+              }
+            }, '*');
+          } else {
+            frame.contentWindow.postMessage({ type: 'shell-response', action: 'getFile', file: null, error: 'File not found' }, '*');
+          }
+          break;
+
+        case 'getStats':
+          const stats = {
+            totalFiles: contentFiles.length,
+            totalSize: contentFiles.reduce((acc, f) => acc + f.size, 0),
+            byType: {}
+          };
+          contentFiles.forEach(f => {
+            stats.byType[f.type] = (stats.byType[f.type] || 0) + 1;
+          });
+          frame.contentWindow.postMessage({ type: 'shell-response', action: 'getStats', stats }, '*');
+          break;
+      }
+    }
+
+    function openPicker(type = 'all') {
+      return new Promise((resolve) => {
+        pickerResolve = resolve;
+        pickerType = type;
+        pickerFolder = null;
+        selectedPickerFile = null;
+
+        renderPickerFolderFilter();
+        document.getElementById('pickerOverlay').classList.add('active');
+        setPickerType(type === 'all' ? 'all' : type);
+        renderPickerFiles();
+      });
+    }
+
+    function renderPickerFolderFilter() {
+      const container = document.getElementById('pickerFolderFilter');
+      if (fileFolders.length === 0) {
+        container.style.display = 'none';
+        return;
+      }
+      container.style.display = 'flex';
+      container.innerHTML = `
+        <button class="picker-type-btn ${pickerFolder === null ? 'active' : ''}" onclick="setPickerFolder(null)">📁 All Folders</button>
+        ${fileFolders.map(f => `
+          <button class="picker-type-btn ${pickerFolder === f.id ? 'active' : ''}" onclick="setPickerFolder(${f.id})">📁 ${f.name}</button>
+        `).join('')}
+      `;
+    }
+
+    function setPickerFolder(folderId) {
+      pickerFolder = folderId;
+      renderPickerFolderFilter();
+      renderPickerFiles();
+    }
+
+    function closePicker(success) {
+      document.getElementById('pickerOverlay').classList.remove('active');
+      if (pickerResolve) {
+        pickerResolve(success ? selectedPickerFile : null);
+        pickerResolve = null;
+      }
+    }
+
+    async function pickerUploadFile(input) {
+      const file = input.files[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      const reader = new FileReader();
+
+      reader.onload = async (e) => {
+        const content = e.target.result;
+
+        // Close picker and return the file directly
+        if (pickerResolve) {
+          pickerResolve({
+            id: null,
+            name: file.name,
+            type: ext,
+            content: content,
+            size: file.size
+          });
+          pickerResolve = null;
+        }
+        document.getElementById('pickerOverlay').classList.remove('active');
+      };
+
+      if (ext === 'docx') {
+        reader.readAsArrayBuffer(file);
+      } else {
+        reader.readAsText(file);
+      }
+
+      input.value = '';
+    }
+
+    function setPickerType(type) {
+      pickerType = type;
+      document.querySelectorAll('.picker-type-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.type === type);
+      });
+      renderPickerFiles();
+    }
+
+    function filterPickerFiles() {
+      renderPickerFiles();
+    }
+
+    function renderPickerFiles() {
+      const searchQuery = document.getElementById('pickerSearchInput').value.toLowerCase();
+
+      let filtered = contentFiles;
+      if (pickerType !== 'all') {
+        filtered = filtered.filter(f => f.type === pickerType);
+      }
+      if (pickerFolder !== null) {
+        filtered = filtered.filter(f => f.folder === pickerFolder);
+      }
+      if (searchQuery) {
+        filtered = filtered.filter(f =>
+          f.name.toLowerCase().includes(searchQuery) ||
+          (f.tags || []).some(t => t.toLowerCase().includes(searchQuery))
+        );
+      }
+
+      const list = document.getElementById('pickerList');
+      const typeIcons = { txt: '📄', json: '📋', docx: '📘' };
+      const typeColors = {
+        txt: 'background: rgba(16, 185, 129, 0.1);',
+        json: 'background: rgba(245, 158, 11, 0.1);',
+        docx: 'background: rgba(59, 130, 246, 0.1);'
+      };
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="picker-empty">No files found</div>';
+      } else {
+        list.innerHTML = filtered.map(f => `
+          <div class="picker-item ${selectedPickerFile?.id === f.id ? 'selected' : ''}" onclick="selectPickerFile(${f.id})">
+            <div class="picker-item-icon" style="${typeColors[f.type] || ''}">${typeIcons[f.type] || '📁'}</div>
+            <div class="picker-item-info">
+              <div class="picker-item-name">${f.name}</div>
+              <div class="picker-item-meta">${formatSize(f.size)} • ${f.type.toUpperCase()}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('pickerCount').textContent = `${filtered.length} file${filtered.length !== 1 ? 's' : ''}`;
+      document.getElementById('pickerSelectBtn').disabled = !selectedPickerFile;
+    }
+
+    function selectPickerFile(id) {
+      selectedPickerFile = contentFiles.find(f => f.id === id);
+      renderPickerFiles();
+    }
+
+    function confirmPickerSelection() {
+      closePicker(true);
+    }
+
+    // =============================================
+    // APPEARANCE
+    // =============================================
+    const colorThemes = [
+      { id: 'emerald',  name: 'Emerald',  colors: ['#10b981', '#14b8a6', '#06b6d4'], icon: '🌿' },
+      { id: 'ocean',    name: 'Ocean',    colors: ['#3b82f6', '#6366f1', '#8b5cf6'], icon: '🌊' },
+      { id: 'sunset',   name: 'Sunset',   colors: ['#f59e0b', '#f97316', '#ef4444'], icon: '🌅' },
+      { id: 'rose',     name: 'Rose',     colors: ['#ec4899', '#f43f5e', '#e11d48'], icon: '🌸' },
+      { id: 'lavender', name: 'Lavender', colors: ['#8b5cf6', '#a855f7', '#d946ef'], icon: '💜' },
+      { id: 'slate',    name: 'Slate',    colors: ['#64748b', '#475569', '#94a3b8'], icon: '🪨' },
+    ];
+
+    const fontOptions = [
+      { id: 'system',    name: 'System',    value: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", sample: 'Aa' },
+      { id: 'inter',     name: 'Inter',     value: "'Inter', sans-serif",       sample: 'Aa', url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap' },
+      { id: 'poppins',   name: 'Poppins',   value: "'Poppins', sans-serif",     sample: 'Aa', url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap' },
+      { id: 'mono',      name: 'Mono',      value: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace", sample: 'Aa', url: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap' },
+      { id: 'serif',     name: 'Serif',     value: "'Merriweather', Georgia, serif", sample: 'Aa', url: 'https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&display=swap' },
+      { id: 'nunito',    name: 'Nunito',    value: "'Nunito', sans-serif",      sample: 'Aa', url: 'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap' },
+    ];
+
+    let currentTheme = 'emerald';
+    let currentFont = 'system';
+    let darkMode = false;
+
+    function loadAppearance() {
+      currentTheme = localStorage.getItem('langapps-theme') || 'emerald';
+      currentFont = localStorage.getItem('langapps-font') || 'system';
+      darkMode = localStorage.getItem('langapps-dark') === 'true';
+      applyTheme(currentTheme);
+      applyFont(currentFont);
+      applyDarkMode(darkMode);
+    }
+
+    function applyTheme(themeId) {
+      const theme = colorThemes.find(t => t.id === themeId);
+      if (!theme) return;
+      currentTheme = themeId;
+      document.documentElement.style.setProperty('--emerald', theme.colors[0]);
+      document.documentElement.style.setProperty('--teal', theme.colors[1]);
+      document.documentElement.style.setProperty('--cyan', theme.colors[2]);
+      localStorage.setItem('langapps-theme', themeId);
+      renderThemeSwatches();
+    }
+
+    function applyFont(fontId) {
+      const font = fontOptions.find(f => f.id === fontId);
+      if (!font) return;
+      currentFont = fontId;
+      // Load web font if needed
+      if (font.url && !document.querySelector(`link[data-font="${fontId}"]`)) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = font.url;
+        link.dataset.font = fontId;
+        document.head.appendChild(link);
+      }
+      document.body.style.fontFamily = font.value;
+      localStorage.setItem('langapps-font', fontId);
+      renderFontOptions();
+    }
+
+    function toggleDarkMode() {
+      darkMode = !darkMode;
+      applyDarkMode(darkMode);
+      localStorage.setItem('langapps-dark', darkMode);
+    }
+
+    function applyDarkMode(enabled) {
+      darkMode = enabled;
+      document.body.classList.toggle('dark', enabled);
+      document.documentElement.classList.toggle('dark', enabled);
+      const btn = document.getElementById('darkModeBtn');
+      if (btn) btn.textContent = enabled ? '☀️ Light' : '🌙 Dark';
+    }
+
+    function renderThemeSwatches() {
+      const container = document.getElementById('themeSwatches');
+      if (!container) return;
+      container.innerHTML = colorThemes.map(theme => {
+        const isActive = currentTheme === theme.id;
+        return `
+          <div onclick="applyTheme('${theme.id}')" style="cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 2px solid ${isActive ? theme.colors[0] : 'var(--border)'}; background: ${isActive ? theme.colors[0] + '12' : 'var(--bg)'}; transition: all 0.2s; min-width: 72px;" title="${theme.name}">
+            <div style="display: flex; gap: 3px;">
+              ${theme.colors.map(c => `<div style="width: 16px; height: 16px; border-radius: 50%; background: ${c}; box-shadow: 0 2px 6px ${c}40;"></div>`).join('')}
+            </div>
+            <span style="font-size: 11px; font-weight: 600; color: ${isActive ? theme.colors[0] : 'var(--muted)'};">${theme.name}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFontOptions() {
+      const container = document.getElementById('fontOptions');
+      if (!container) return;
+      container.innerHTML = fontOptions.map(font => {
+        const isActive = currentFont === font.id;
+        return `
+          <div onclick="applyFont('${font.id}')" style="cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; border: 2px solid ${isActive ? 'var(--emerald)' : 'var(--border)'}; background: ${isActive ? 'rgba(16,185,129,0.08)' : 'var(--bg)'}; transition: all 0.2s; font-family: ${font.value};" title="${font.name}">
+            <span style="font-size: 16px; font-weight: 700; width: 24px; text-align: center;">${font.sample}</span>
+            <span style="font-size: 12px; font-weight: 500; color: ${isActive ? 'var(--emerald)' : 'var(--muted)'};">${font.name}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Initialize
+    init();
+  </script>
+</body>
+</html>
